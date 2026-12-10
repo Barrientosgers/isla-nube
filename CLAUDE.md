@@ -182,7 +182,7 @@ Characters are original. Do not use any existing copyrighted characters.
 1. World engine: map, resources, needs, day/night, seasons, events, seeded RNG, and the 6
    villagers with RuleBrain + tests
 2. Island rendering: canvas map, characters, speech bubbles, controls (play, pause, speed, next
-   day)
+   day), and the GitHub Pages deploy (moved up from Phase 10)
 3. Save/load and "While you were away" catch-up with recap
 4. Dashboards: inspector, conversations, The Nube Times, relationships, History Book
 5. OllamaBrain for 3 villagers: conversations, daily plans, memory and nightly reflections,
@@ -191,7 +191,7 @@ Characters are original. Do not use any existing copyrighted characters.
 7. God mode: miracles, signs, prophecies, commandments, prayers, faith meters, obedience setting
 8. Undercover villager mode with suspicion meter and reveal
 9. Secret language and Translator
-10. Replays, gallery, experiments, findings page, GitHub Pages deploy, README with demo GIF
+10. Replays, gallery, experiments, findings page, README with demo GIF
 
 **Definition of done for each phase:** tests pass, lint passes, it still costs $0, and the
 user has reviewed and approved the changes.
@@ -204,8 +204,9 @@ user has reviewed and approved the changes.
 - Prettier: no semicolons, single quotes, trailing commas, width 100.
 - Styling: plain CSS with CSS variables (CSS Modules when components grow). Dark theme default.
 - UI in English; Spanish place names kept (Isla Nube, Pico Nube).
-- CI (lint, format, typecheck, tests, build) since Phase 0. GitHub Pages deploy workflow waits
-  until Phase 10.
+- CI (lint, format, typecheck, tests, build) since Phase 0. GitHub Pages deploy moved to Phase 2
+  (user's decision): every push to `main` runs the full gate, then publishes
+  https://barrientosgers.github.io/isla-nube/. The public site runs RuleBrain only (no AI, no keys).
 - `base: '/isla-nube/'` in `vite.config.ts` for GitHub Pages.
 - This CLAUDE.md is public in the repo; it must never contain secrets.
 
@@ -227,7 +228,9 @@ user has reviewed and approved the changes.
 src/
   engine/    world state, rules, RNG, actions, events   (Phase 1, pure TS)
   brains/    Brain interface, RuleBrain, OllamaBrain     (Phase 1 / 5)
-  ui/        React components, canvas renderer           (Phase 2+)
+  sim/       browser simulation controller, happenings   (Phase 2)
+  render/    canvas renderer, layout and palette math    (Phase 2)
+  ui/        React components                            (Phase 2+)
   storage/   IndexedDB saves                             (Phase 3)
   replay/    replay export and playback                  (Phase 10)
 ```
