@@ -10,6 +10,7 @@
  */
 
 import { VILLAGER_IDS, type VillagerId } from './cast.ts'
+import type { InventionId } from './inventions.ts'
 import type { LogEntry } from './log.ts'
 import { PLACES, PLACE_IDS, type PlaceId } from './places.ts'
 import { emptyInventory, type Inventory, type ResourceKind } from './resources.ts'
@@ -43,6 +44,29 @@ export interface VillagerState {
   collapsedHours: number
   /** The house they sleep in, if any. */
   homeId: string | null
+  /** Running counters used for secret-goal progress. */
+  stats: VillagerStats
+}
+
+export interface VillagerStats {
+  /** Hours spent climbing Pico Nube. */
+  climbHours: number
+  /** Largest audience at one of their performances. */
+  bestAudience: number
+}
+
+/** Island-wide achievements, kept as data so goals and the newspaper can read them. */
+export interface Milestones {
+  /** Everyone who has reached the summit of Pico Nube, in order. */
+  summitReachedBy: VillagerId[]
+  inventions: { id: InventionId; by: VillagerId; tick: number }[]
+  /** Breakthroughs made toward the next invention. */
+  inventionProgress: number
+  festivals: { tick: number; by: VillagerId; audience: number }[]
+  /** Consecutive days in which no one was hungry (food below 20). */
+  noHungerStreak: number
+  /** Whether anyone has been hungry so far today. */
+  hungryToday: boolean
 }
 
 export type StructureKind = 'house' | 'fire'
@@ -87,6 +111,9 @@ export interface WorldState {
   structures: Structure[]
   relationships: Relationships
   activeEvents: ActiveEvent[]
+  /** Whether the village fire burned this hour. */
+  fireLit: boolean
+  milestones: Milestones
   log: LogEntry[]
   /** Counter for generating ids like "s1", "s2". */
   nextId: number
@@ -115,6 +142,7 @@ export function createWorld(seed: number): WorldState {
       inventory: emptyInventory(),
       collapsedHours: 0,
       homeId: null,
+      stats: { climbHours: 0, bestAudience: 0 },
     }
     // No memories, so no feelings about anyone yet.
     relationships[id] = {}
@@ -139,7 +167,41 @@ export function createWorld(seed: number): WorldState {
     structures: [],
     relationships,
     activeEvents: [],
+    fireLit: false,
+    milestones: {
+      summitReachedBy: [],
+      inventions: [],
+      inventionProgress: 0,
+      festivals: [],
+      noHungerStreak: 0,
+      hungryToday: false,
+    },
     log: [{ tick: START_HOUR, type: 'world-created', seed: normalizedSeed }],
     nextId: 1,
   }
+}
+
+/** A villager who can act this hour: not walking and not collapsed. */
+export function isAvailable(v: VillagerState): boolean {
+  return v.travel === null && v.collapsedHours === 0
+}
+
+export function clamp(value: number, min = 0, max = 100): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+/** Change how `from` feels about `to`, kept within -100..100. */
+export function adjustRelationship(
+  world: WorldState,
+  from: VillagerId,
+  to: VillagerId,
+  delta: number,
+): void {
+  if (from === to) return
+  world.relationships[from][to] = clamp((world.relationships[from][to] ?? 0) + delta, -100, 100)
+}
+
+/** Next unique id with a prefix, e.g. "s1". */
+export function newId(world: WorldState, prefix: string): string {
+  return `${prefix}${world.nextId++}`
 }
