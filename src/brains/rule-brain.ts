@@ -12,6 +12,7 @@
 
 import {
   BUILD_COSTS,
+  CAST,
   PLACES,
   VILLAGER_IDS,
   travelHours,
@@ -160,7 +161,7 @@ export function decideByRules(obs: Observation): Decision {
     add(
       { type: 'trade', with: c.id, give: { food: 1 }, get: {} },
       0.95 * t.generous,
-      `${c.id} looks hungry. Here, take this.`,
+      `${CAST[c.id].name} looks hungry. Here, take this.`,
     )
   }
   // Selling food for shells (Tavi's specialty).
@@ -170,7 +171,7 @@ export function decideByRules(obs: Observation): Decision {
       add(
         { type: 'trade', with: buyer.id, give: { food: 1 }, get: { shells: 2 } },
         0.75 * t.greedy,
-        `${buyer.id} looks peckish. Fresh food, only two shells!`,
+        `${CAST[buyer.id].name} looks peckish. Fresh food, only two shells!`,
       )
     }
   }
@@ -271,7 +272,11 @@ export function decideByRules(obs: Observation): Decision {
   if (!clock.isNight && awake.length > 0) {
     // Make friends: talk to whoever I know least (ties broken by noise).
     const target = awake.reduce((a, b) => (b.liking < a.liking ? b : a))
-    add({ type: 'talk', with: target.id }, 0.2 + 0.35 * t.sociable, `Chatting with ${target.id}.`)
+    add(
+      { type: 'talk', with: target.id },
+      0.2 + 0.35 * t.sociable,
+      `Chatting with ${CAST[target.id].name}.`,
+    )
   }
   if (cast.role === 'musician' && atVillage && obs.festivalPossible && awake.length >= 4) {
     add({ type: 'perform' }, 1.2 * t.sociable, 'Everyone is here. Let the festival begin!')

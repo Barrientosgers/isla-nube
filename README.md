@@ -6,7 +6,9 @@ Six AI villagers wake up on a floating island with no memories, no rules and no 
 language. They choose their own tasks, talk to each other, form friendships and rivalries,
 and build an economy, laws and a culture. You can watch, play god, or join them undercover.
 
-**Status:** early development (Phase 0: project setup). A full README with a demo, the cast,
+**Live:** https://barrientosgers.github.io/isla-nube/ (runs in your browser, free, no AI calls)
+
+**Status:** in development (Phase 2: the island on screen). A full README with a demo, the cast,
 architecture and findings is coming.
 
 ## Free by design
