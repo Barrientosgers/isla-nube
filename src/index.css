@@ -30,13 +30,165 @@ body {
 
 .app {
   height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    'status side'
+    'stage side'
+    'controls side';
+}
+
+.status-bar {
+  grid-area: status;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+}
+
+.status-bar p {
+  margin: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--text-strong);
+  letter-spacing: -0.01em;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.stage {
+  grid-area: stage;
+  min-height: 0;
+  position: relative;
 }
 
 .island-canvas {
-  flex: 1;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  min-height: 0;
+  height: 100%;
   display: block;
+}
+
+.controls {
+  grid-area: controls;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+button,
+input {
+  font: inherit;
+  color: var(--text);
+  background: #222c44;
+  border: 1px solid #33405f;
+  border-radius: 8px;
+  padding: 0.35rem 0.7rem;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover {
+  background: #2a3653;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #1a1200;
+  font-weight: 600;
+  min-width: 6.5rem;
+}
+
+button.speed[aria-pressed='true'] {
+  background: var(--sky);
+  border-color: var(--sky);
+  color: #08223a;
+  font-weight: 600;
+}
+
+input {
+  width: 7rem;
+}
+
+.side {
+  grid-area: side;
+  overflow-y: auto;
+  padding: 1rem;
+  background: var(--surface);
+  border-left: 1px solid #263150;
+}
+
+.ticker h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+
+.ticker ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.ticker li {
+  line-height: 1.4;
+}
+
+.when {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.about {
+  margin-top: 1.5rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+@media (max-width: 860px) {
+  .app {
+    height: auto;
+    min-height: 100vh;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 62vh auto auto;
+    grid-template-areas:
+      'status'
+      'stage'
+      'controls'
+      'side';
+  }
+
+  .side {
+    border-left: 0;
+    border-top: 1px solid #263150;
+  }
 }

@@ -7,6 +7,7 @@ import {
   MORNING_HOUR,
   SimulationController,
   TICKER_SIZE,
+  randomSeed,
 } from './controller.ts'
 import { describe as describeEntry } from './happenings.ts'
 
@@ -107,6 +108,20 @@ describe('SimulationController', () => {
     const { happenings } = c.getSnapshot()
     expect(happenings.length).toBeLessThanOrEqual(TICKER_SIZE)
     expect(happenings[0].tick).toBeGreaterThanOrEqual(happenings[happenings.length - 1].tick)
+  })
+
+  it('shows ongoing weather in the snapshot', () => {
+    const c = new SimulationController(1)
+    triggerEvent(c.world, 'storm', 1)
+    c.stepHour()
+    expect(c.getSnapshot().events).toEqual(['storm'])
+  })
+
+  it('makes random seeds that are positive integers', () => {
+    for (let i = 0; i < 100; i++) {
+      const s = randomSeed()
+      expect(Number.isInteger(s) && s > 0).toBe(true)
+    }
   })
 
   it('starts a fresh island on reset', () => {

@@ -16,11 +16,15 @@ import {
   VILLAGER_IDS,
   clockAt,
   createWorld,
+  type EventKind,
   type VillagerId,
   type WorldState,
 } from '../engine/index.ts'
 import { positionOf, type Point } from '../render/layout.ts'
 import { describe } from './happenings.ts'
+
+/** A fresh random seed for a new island (UI only; the engine never uses Math.random). */
+export const randomSeed = () => Math.floor(Math.random() * 1_000_000) + 1
 
 export const SPEEDS = [1, 2, 5, 20] as const
 export type Speed = (typeof SPEEDS)[number]
@@ -57,6 +61,8 @@ export interface Snapshot {
   paused: boolean
   speed: Speed
   happenings: Happening[]
+  /** Weather and other ongoing events, for the status bar. */
+  events: EventKind[]
 }
 
 export class SimulationController {
@@ -195,6 +201,7 @@ export class SimulationController {
       paused: this.paused,
       speed: this.speed,
       happenings: [...this.happenings],
+      events: this.world.activeEvents.map((e) => e.kind),
     }
     for (const listener of this.listeners) listener()
   }
