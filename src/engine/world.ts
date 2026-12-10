@@ -1,0 +1,145 @@
+/**
+ * World state: everything that changes, in one plain-JSON object.
+ *
+ * Rules for this file:
+ * - No classes, Maps, Sets, Dates or undefined values: the state must survive
+ *   JSON.stringify -> JSON.parse unchanged (a test checks this). That makes
+ *   saves (Phase 3) and replays (Phase 10) straightforward.
+ * - The RNG state lives inside the world, so randomness resumes exactly after a load.
+ * - Static facts (place names, the cast's traits) stay in code, not in the state.
+ */
+
+import { VILLAGER_IDS, type VillagerId } from './cast.ts'
+import type { LogEntry } from './log.ts'
+import { PLACES, PLACE_IDS, type PlaceId } from './places.ts'
+import { emptyInventory, type Inventory, type ResourceKind } from './resources.ts'
+import { randInt, seedRng, type RngState } from './rng.ts'
+import { START_HOUR } from './time.ts'
+
+/** Bump when the shape of WorldState changes, so old saves can be migrated. */
+export const WORLD_VERSION = 1
+
+/** All needs run from 0 (desperate) to 100 (fully satisfied). */
+export interface Needs {
+  food: number
+  warmth: number
+  happiness: number
+  energy: number
+}
+
+export interface Travel {
+  to: PlaceId
+  hoursLeft: number
+}
+
+export interface VillagerState {
+  id: VillagerId
+  location: PlaceId
+  /** Set while walking; `location` is where they left from. */
+  travel: Travel | null
+  needs: Needs
+  inventory: Inventory
+  /** Hours left before a collapsed villager can act again (0 = fine). */
+  collapsedHours: number
+  /** The house they sleep in, if any. */
+  homeId: string | null
+}
+
+export type StructureKind = 'house' | 'fire'
+
+export interface Structure {
+  id: string
+  kind: StructureKind
+  place: PlaceId
+  /** Hours of work done so far. */
+  progress: number
+  complete: boolean
+  builders: VillagerId[]
+  residents: VillagerId[]
+}
+
+export type EventKind = 'storm' | 'drought' | 'glowing-stones' | 'stranger'
+
+export interface ActiveEvent {
+  kind: EventKind
+  startedTick: number
+  endsTick: number
+}
+
+export interface PlaceState {
+  /** Current stock of each resource found here. */
+  stock: Partial<Record<ResourceKind, number>>
+}
+
+/** How much `from` likes `to`, from -100 (grudge) to 100 (best friends). */
+export type Relationships = Record<VillagerId, Partial<Record<VillagerId, number>>>
+
+export interface WorldState {
+  version: number
+  seed: number
+  /** Hours since midnight before day 1. See time.ts for derived day/season. */
+  tick: number
+  rng: RngState
+  villagers: Record<VillagerId, VillagerState>
+  places: Record<PlaceId, PlaceState>
+  /** The shared village stockpile anyone can add to or take from. */
+  stockpile: Inventory
+  structures: Structure[]
+  relationships: Relationships
+  activeEvents: ActiveEvent[]
+  log: LogEntry[]
+  /** Counter for generating ids like "s1", "s2". */
+  nextId: number
+}
+
+/** A fresh island: everyone wakes up in the Village clearing at dawn on day 1. */
+export function createWorld(seed: number): WorldState {
+  if (!Number.isInteger(seed)) throw new RangeError(`createWorld: seed must be an integer`)
+  const normalizedSeed = seed >>> 0
+  const rng = seedRng(normalizedSeed)
+
+  const villagers = {} as Record<VillagerId, VillagerState>
+  const relationships = {} as Relationships
+  for (const id of VILLAGER_IDS) {
+    villagers[id] = {
+      id,
+      location: 'village',
+      travel: null,
+      // Everyone wakes up a little different.
+      needs: {
+        food: 60 + randInt(rng, -10, 10),
+        warmth: 80 + randInt(rng, -5, 5),
+        happiness: 55 + randInt(rng, -10, 10),
+        energy: 90 + randInt(rng, -5, 5),
+      },
+      inventory: emptyInventory(),
+      collapsedHours: 0,
+      homeId: null,
+    }
+    // No memories, so no feelings about anyone yet.
+    relationships[id] = {}
+    for (const other of VILLAGER_IDS) if (other !== id) relationships[id][other] = 0
+  }
+
+  const places = {} as Record<PlaceId, PlaceState>
+  for (const id of PLACE_IDS) {
+    const stock: PlaceState['stock'] = {}
+    for (const source of PLACES[id].sources) stock[source.resource] = source.initial
+    places[id] = { stock }
+  }
+
+  return {
+    version: WORLD_VERSION,
+    seed: normalizedSeed,
+    tick: START_HOUR,
+    rng,
+    villagers,
+    places,
+    stockpile: emptyInventory(),
+    structures: [],
+    relationships,
+    activeEvents: [],
+    log: [{ tick: START_HOUR, type: 'world-created', seed: normalizedSeed }],
+    nextId: 1,
+  }
+}
