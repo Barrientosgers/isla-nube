@@ -1,0 +1,233 @@
+# CLAUDE.md: Isla Nube
+
+This file is the project brief. Read it at the start of every session. The rules here apply
+to every session.
+
+## Project
+
+**Isla Nube**: an AI society on a floating island.
+
+Six AI villagers wake up on a floating island with no memories, no rules, and no shared
+language. They choose their own tasks, talk to each other, form friendships and rivalries, and
+build an economy, laws, and culture. They can even invent their own language, with a Translator
+so the user can understand them. The user can watch, play god, or join undercover as a
+villager.
+
+Public GitHub repo (`Barrientosgers/isla-nube`) for the user's portfolio, with a live site on
+GitHub Pages. Code quality, a clear README, and a clean commit history matter.
+
+## The most important rule: everything must be free
+
+- No paid APIs, paid services, or paid hosting. Ever. If something would cost money, stop and
+  tell the user, and suggest a free alternative. Verify "free" from primary sources (official
+  pricing pages), not blog posts.
+- AI "thinking" runs locally with Ollama and small open models on the user's own computer.
+- The public website must never call an AI API or contain any API key. Visitors watch saved
+  replays of runs instead.
+- Hosting on GitHub Pages (free). CI on GitHub Actions (free for public repos).
+- An optional "cloud model" setting can exist later, but it must be off by default and never
+  required.
+
+## How we work (always follow these rules)
+
+- Work step by step, one phase at a time. At the end of each phase, stop, summarize what
+  changed, and wait for the user's approval before moving on.
+- ALWAYS ask before any major change. Explain what you plan to do and why, then wait for a
+  "yes". Major changes include: installing or removing packages or tools (including Ollama
+  models), creating or deleting more than one file, changing the folder structure or
+  architecture, editing config files, creating or changing anything on GitHub, and any git
+  commit or push.
+- The user is here to learn. Briefly explain new concepts and design decisions as we go, and
+  point out anything worth mentioning in job interviews.
+- Keep changes small and focused. Suggest a clear commit message after each meaningful step,
+  and only commit or push after approval.
+- If something is unclear, ask instead of guessing.
+- Never ask the user to paste secrets (tokens, keys, passwords) into the chat.
+- Report only measured numbers. Experiment findings must come from real runs.
+
+### Git workflow
+
+- Phase 0 was committed straight to `main` (empty repo).
+- From Phase 1 on: one branch and one pull request per phase (e.g. `phase-1-world-engine`).
+  Merge only when the user explicitly says so ("merge it", "merge Phase N"), and only with CI
+  green.
+- Before every push, run the full gate:
+  `npm run lint && npm run format:check && npm run typecheck && npm test && npm run build`
+
+## The cast (each has a personality, quirks, and a secret goal)
+
+- **Bruno the badger**: builder. Practical, worried about winter, loves rules. Goal: build the
+  first real house.
+- **Luma the owl**: explorer and skeptic. Curious, brave, a bit reckless. Goal: reach the
+  glowing summit of Pico Nube.
+- **Tavi the raccoon**: trader. Charming, funny, slightly sneaky. Goal: become the richest on
+  the island.
+- **Mei the rabbit**: farmer. Patient, kind, hates waste. Goal: make sure no one goes hungry.
+- **Coco the parrot**: musician and storyteller. Dramatic, social, spreads gossip. Goal: create
+  a festival everyone celebrates.
+- **Gizmo the beaver**: tinkerer. Inventive, distracted, machines sometimes explode. Goal:
+  invent something that changes island life.
+
+Characters are original. Do not use any existing copyrighted characters.
+
+## The world
+
+- Places: Whispering Forest, Crystal River, Berry Fields, a quarry, the Old Shipwreck, the
+  Village, Gizmo's workshop, and Pico Nube (a mountain with something glowing at the top).
+- Resources: food, wood, stone, shells (money). Houses shelter 2 villagers each.
+- Needs: food, warmth, happiness. Day/night cycle and four seasons with a harsh winter.
+- Actions: move, gather, fish, chop, mine, build, explore, invent, trade, perform, eat, sleep,
+  talk, vote, pray.
+- Random events: storm, drought, glowing stones, a stranger washing ashore.
+- Emergent behavior to support (not script): roles, leaders, an economy, laws by town vote,
+  friendships and grudges, festivals, songs, legends, place names.
+
+## Player roles
+
+- **Observer**: watch the society live.
+- **Storyteller**: trigger events.
+- **Whisperer**: send a secret message to one villager; they decide whether to believe it, keep
+  it, or spread it.
+- **Creator (god mode)**: miracles (rain, blessed harvest, calm a storm, lightning), signs and
+  dreams, prophecies, and commandments. Each villager has a faith meter that rises with
+  miracles, true prophecies, and answered prayers, and falls with silence, broken promises, or
+  cruel miracles. Villagers pray, may build a shrine, and acknowledge the Creator once in a
+  while in songs, legends, and thanks. Luma tends to be the skeptic; Coco may become a priest.
+- **Obedience setting**: Devoted (always obey), Faithful (usually obey, question commands that
+  would harm the village), Free will (they decide whether to believe at all).
+- **Undercover villager**: the user joins as a regular villager with their own name. Villagers
+  don't know it's the Creator. The user gathers, trades, and chats with them and hears what they
+  really think about the Creator. A suspicion meter rises if miracles keep happening nearby. The
+  user chooses when (or if) to reveal themselves.
+- **Scientist**: run experiments with fixed seeds and compare results.
+
+## Alive while the user is away
+
+- The world saves its full state (IndexedDB in the browser).
+- On return, it fast-forwards through the time away using the rule-based brain, then shows a
+  "While you were away" recap (top events, newspaper headlines, prayers, scandals).
+- Later (not now): an optional Node runner so the same engine can run 24/7 on an old computer
+  or Raspberry Pi at home.
+
+## How the AI works (free by design)
+
+- Pluggable brain with one interface and three implementations: `RuleBrain` (default, free,
+  fast), `OllamaBrain` (local model), `CloudBrain` (later, optional, off by default).
+- Hybrid approach: rules handle routine actions; the AI brain is only used for conversations,
+  daily plans, nightly reflections (a short diary), prayers, and big decisions.
+- Agent loop: observe → think → talk → act → remember.
+- Memory: short-term events plus nightly reflections, so villagers remember who helped or
+  cheated them.
+- The world engine is the source of truth. The AI can only act through defined actions (tools)
+  inside the world; it can never invent resources that don't exist.
+- Ollama runs at localhost. Handle the browser CORS setup (`OLLAMA_ORIGINS`) and explain it.
+  Detect if Ollama isn't running and fall back to `RuleBrain` with a friendly message.
+- Before choosing an Ollama model, check the user's hardware with them (Phase 5) and recommend
+  a small model that will run well.
+- Budget and safety controls: a cap on AI calls per day of simulation, pause and step controls,
+  and full logs of every thought, message, and action.
+
+## Secret language and Translator
+
+- Secret language mode: villagers communicate in an invented vocabulary that grows and changes
+  over time (new words for important things, like a word for the festival or for the Creator).
+- The Translator learns meanings from what villagers say and do, shows a confidence score per
+  word, and lists words it can't decode yet.
+- Later: two villages with separate languages that meet.
+
+## Dashboards
+
+- Live island map (canvas) with characters, speech bubbles, day/night, and seasons
+- Thought inspector: click a villager to see their thoughts, needs, faith, secret goal
+  progress, and memories
+- Conversations feed (with translations in secret language mode)
+- The Nube Times: a daily newspaper of the day's top events
+- Relationship web, economy chart, faith meters, Translator's dictionary, and a History Book
+  timeline
+
+## Replays (for the free public site)
+
+- Every run can be exported as a replay file (seed + event log).
+- The public GitHub Pages site plays replays with the full map, bubbles, newspaper, and
+  dashboards. No AI calls, no keys.
+- A small gallery of the user's best runs.
+
+## Tech stack
+
+- TypeScript, Vite, React
+- World engine in pure TypeScript with no browser APIs, so it can also run in Node later
+- Seeded random number generator so runs are reproducible
+- Canvas rendering for the island
+- IndexedDB for saves
+- Ollama for local AI
+- Vitest for tests (especially the world engine, seeded determinism, and save/load)
+- oxlint + Prettier (oxlint replaced ESLint: it is Vite's current default, and typescript-eslint
+  does not support TypeScript 7)
+- GitHub Actions for lint, tests, and deploying to GitHub Pages
+
+## GitHub and portfolio
+
+- Public repo `Barrientosgers/isla-nube`, MIT license, description and topics: ai-agents,
+  multi-agent, simulation, llm, ollama, emergent-behavior, typescript, react, game.
+- Commit at the end of each phase with clear messages so the history tells the story of the
+  build.
+- README (final phase): what Isla Nube is, a demo GIF, live link, the cast, how the AI works,
+  how it stays free, safety and oversight design, experiments and findings, architecture
+  diagram, roadmap, and a CI badge.
+
+## Phases
+
+0. Setup: GitHub repo, Vite + React + TypeScript, oxlint, Prettier, Vitest, folder structure,
+   .gitignore, MIT license, this CLAUDE.md. First commit and push.
+1. World engine: map, resources, needs, day/night, seasons, events, seeded RNG, and the 6
+   villagers with RuleBrain + tests
+2. Island rendering: canvas map, characters, speech bubbles, controls (play, pause, speed, next
+   day)
+3. Save/load and "While you were away" catch-up with recap
+4. Dashboards: inspector, conversations, The Nube Times, relationships, History Book
+5. OllamaBrain for 3 villagers: conversations, daily plans, memory and nightly reflections,
+   with fallback to RuleBrain
+6. Full cast on AI, whisper mode, events, budget controls, and logs viewer
+7. God mode: miracles, signs, prophecies, commandments, prayers, faith meters, obedience setting
+8. Undercover villager mode with suspicion meter and reveal
+9. Secret language and Translator
+10. Replays, gallery, experiments, findings page, GitHub Pages deploy, README with demo GIF
+
+**Definition of done for each phase:** tests pass, lint passes, it still costs $0, and the
+user has reviewed and approved the changes.
+
+## Decisions already made (do not re-ask)
+
+- Package manager: npm. Node 26 (local and CI).
+- TypeScript 7.0.x (pinned with `~`), `strict` on everywhere.
+- Linter: oxlint (config in `.oxlintrc.json`), not ESLint. Chosen by the user in Phase 0.
+- Prettier: no semicolons, single quotes, trailing commas, width 100.
+- Styling: plain CSS with CSS variables (CSS Modules when components grow). Dark theme default.
+- UI in English; Spanish place names kept (Isla Nube, Pico Nube).
+- CI (lint, format, typecheck, tests, build) since Phase 0. GitHub Pages deploy workflow waits
+  until Phase 10.
+- `base: '/isla-nube/'` in `vite.config.ts` for GitHub Pages.
+- This CLAUDE.md is public in the repo; it must never contain secrets.
+
+## Architecture rules
+
+- `src/engine/` is pure TypeScript: no `window`, `document`, `localStorage`, `fetch`, `process`
+  or other browser/Node APIs. Enforced two ways:
+  1. `tsconfig.engine.json` type-checks the engine with no DOM and no Node types.
+  2. An oxlint override bans browser/Node globals and `Math.random`/`Date.now` inside
+     `src/engine/`.
+- All randomness in the engine comes from the seeded RNG, never `Math.random()` or `Date.now()`,
+  so a seed always replays the same run.
+- Brains propose actions; the engine validates and applies them. The engine never trusts a
+  brain's claims about resources.
+
+### Planned layout (folders are created in the phase that needs them)
+
+```
+src/
+  engine/    world state, rules, RNG, actions, events   (Phase 1, pure TS)
+  brains/    Brain interface, RuleBrain, OllamaBrain     (Phase 1 / 5)
+  ui/        React components, canvas renderer           (Phase 2+)
+  storage/   IndexedDB saves                             (Phase 3)
+  replay/    replay export and playback                  (Phase 10)
+```

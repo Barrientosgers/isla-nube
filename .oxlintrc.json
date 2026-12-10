@@ -1,0 +1,43 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }]
+  },
+  "overrides": [
+    {
+      "files": ["src/engine/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          {
+            "name": "window",
+            "message": "The engine must stay pure TypeScript (no browser APIs)."
+          },
+          {
+            "name": "document",
+            "message": "The engine must stay pure TypeScript (no browser APIs)."
+          },
+          { "name": "localStorage", "message": "Saves belong in src/storage, not the engine." },
+          { "name": "indexedDB", "message": "Saves belong in src/storage, not the engine." },
+          { "name": "fetch", "message": "The engine never talks to the network; brains do." },
+          { "name": "process", "message": "The engine must stay pure TypeScript (no Node APIs)." }
+        ],
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Use the seeded RNG so runs are reproducible."
+          },
+          {
+            "object": "Date",
+            "property": "now",
+            "message": "Use simulation time, not the wall clock, so runs are reproducible."
+          }
+        ]
+      }
+    }
+  ]
+}

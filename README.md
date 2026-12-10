@@ -1,0 +1,31 @@
+# Isla Nube
+
+An AI society on a floating island.
+
+Six AI villagers wake up on a floating island with no memories, no rules and no shared
+language. They choose their own tasks, talk to each other, form friendships and rivalries,
+and build an economy, laws and a culture. You can watch, play god, or join them undercover.
+
+**Status:** early development (Phase 0: project setup). A full README with a demo, the cast,
+architecture and findings is coming.
+
+## Free by design
+
+- AI "thinking" runs locally with [Ollama](https://ollama.com) and small open models.
+- The public site plays saved replays. It never calls an AI API and contains no keys.
+- Hosting on GitHub Pages and CI on GitHub Actions, both free for public repos.
+
+## Development
+
+```bash
+npm install
+npm run dev        # start the dev server
+npm test           # run tests
+npm run lint       # lint
+npm run typecheck  # type-check (app, engine, config)
+npm run build      # production build
+```
+
+## License
+
+[MIT](LICENSE)

@@ -1,0 +1,27 @@
+{
+  // Type-checks the world engine on its own, WITHOUT browser (DOM) or Node types.
+  // If engine code touches `window`, `document`, `localStorage` or `process`,
+  // this check fails. That keeps the engine portable: the same code can run in
+  // the browser, in tests, and later in a Node runner on a Raspberry Pi.
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.engine.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "types": [],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "skipLibCheck": true,
+
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src/engine"],
+  "exclude": ["src/engine/**/*.test.ts"]
+}
