@@ -1,0 +1,200 @@
+/**
+ * SimulationController: runs the island in the browser, outside React.
+ *
+ * Fixed timestep: real time accumulates, and each whole game hour runs one
+ * engine step. Between steps, `progress` (0..1) tells the renderer how far into
+ * the next hour we are, so movement can be drawn smoothly.
+ *
+ * React reads it through subscribe/getSnapshot (useSyncExternalStore): the
+ * snapshot is a small immutable object rebuilt only when something visible
+ * in the controls changes, never 60 times a second.
+ */
+
+import { allRuleBrains, runHourSync, type BrainMap } from '../brains/runner.ts'
+import type { SyncBrain } from '../brains/brain.ts'
+import {
+  VILLAGER_IDS,
+  clockAt,
+  createWorld,
+  type VillagerId,
+  type WorldState,
+} from '../engine/index.ts'
+import { positionOf, type Point } from '../render/layout.ts'
+import { describe } from './happenings.ts'
+
+export const SPEEDS = [1, 2, 5, 20] as const
+export type Speed = (typeof SPEEDS)[number]
+
+/** Never run more than this many hours in one frame (e.g. after a hidden tab). */
+export const MAX_HOURS_PER_FRAME = 20
+/** Longest frame we accept, in ms; longer gaps are treated as this. */
+export const MAX_FRAME_MS = 250
+/** How long a speech bubble stays visible, in real ms. */
+export const BUBBLE_MS = 2500
+/** How many recent happenings the ticker keeps. */
+export const TICKER_SIZE = 8
+/** Hour the island wakes up, for "next morning". */
+export const MORNING_HOUR = 6
+/** Real ms per game hour at 1x speed. */
+export const MS_PER_HOUR = 1000
+const EPSILON = 1e-6
+
+export interface Thought {
+  text: string
+  /** Real time (controller ms) when it appeared. */
+  atMs: number
+}
+
+export interface Happening {
+  id: number
+  tick: number
+  text: string
+}
+
+export interface Snapshot {
+  seed: number
+  tick: number
+  paused: boolean
+  speed: Speed
+  happenings: Happening[]
+}
+
+export class SimulationController {
+  world!: WorldState
+  /** Villager positions (map units) before the last step, for interpolation. */
+  previous!: Record<VillagerId, Point>
+  thoughts: Partial<Record<VillagerId, Thought>> = {}
+  /** Total real time this controller has been advanced, in ms. */
+  elapsedMs = 0
+  /** Game-time milliseconds accumulated toward the next hour (1000 = one hour at 1x). */
+  private carryMs = 0
+  private paused = false
+  private speed: Speed = 1
+  private happenings: Happening[] = []
+  private nextHappeningId = 1
+  private listeners = new Set<() => void>()
+  private snapshot!: Snapshot
+  private readonly brains: BrainMap<SyncBrain>
+
+  constructor(seed: number, brains: BrainMap<SyncBrain> = allRuleBrains()) {
+    this.brains = brains
+    this.reset(seed)
+  }
+
+  /** Start a brand-new island. */
+  reset(seed: number): void {
+    this.world = createWorld(seed)
+    this.previous = this.positions()
+    this.thoughts = {}
+    this.happenings = []
+    this.carryMs = 0
+    this.publish()
+  }
+
+  /** 0..1: how far we are into the next game hour. */
+  get progress(): number {
+    return Math.min(1, this.carryMs / MS_PER_HOUR)
+  }
+
+  /**
+   * Called every animation frame with the real milliseconds since the last
+   * frame. Runs as many whole hours as the speed allows. Returns hours run.
+   */
+  advance(dtMs: number): number {
+    const dt = Math.min(Math.max(0, dtMs), MAX_FRAME_MS)
+    this.elapsedMs += dt
+    if (this.paused) return 0
+    this.carryMs += dt * this.speed
+    let hours = 0
+    // The small tolerance absorbs floating-point drift (0.1 + 0.2 !== 0.3).
+    while (this.carryMs >= MS_PER_HOUR - EPSILON && hours < MAX_HOURS_PER_FRAME) {
+      this.carryMs = Math.max(0, this.carryMs - MS_PER_HOUR)
+      this.runOneHour()
+      hours++
+    }
+    if (hours === MAX_HOURS_PER_FRAME) this.carryMs = Math.min(this.carryMs, MS_PER_HOUR * 0.99)
+    if (hours > 0) this.publish()
+    return hours
+  }
+
+  /** Run exactly one hour now (the "step" button). */
+  stepHour(): void {
+    this.runOneHour()
+    this.carryMs = 0
+    this.publish()
+  }
+
+  /** Run until the next morning (at least one hour, at most a day). */
+  nextMorning(): void {
+    for (let i = 0; i < 24; i++) {
+      this.runOneHour()
+      if (clockAt(this.world.tick).hour === MORNING_HOUR) break
+    }
+    this.carryMs = 0
+    this.publish()
+  }
+
+  setSpeed(speed: Speed): void {
+    this.speed = speed
+    this.publish()
+  }
+
+  setPaused(paused: boolean): void {
+    this.paused = paused
+    this.publish()
+  }
+
+  togglePause(): void {
+    this.setPaused(!this.paused)
+  }
+
+  /** A thought that should currently be shown as a bubble, if any. */
+  visibleThought(id: VillagerId): string | null {
+    const t = this.thoughts[id]
+    return t && this.elapsedMs - t.atMs < BUBBLE_MS ? t.text : null
+  }
+
+  // --- React bridge (useSyncExternalStore) --------------------------------
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  getSnapshot = (): Snapshot => this.snapshot
+
+  // --- Internals -----------------------------------------------------------
+
+  private positions(): Record<VillagerId, Point> {
+    const out = {} as Record<VillagerId, Point>
+    for (const id of VILLAGER_IDS) out[id] = positionOf(this.world, id)
+    return out
+  }
+
+  private runOneHour(): void {
+    this.previous = this.positions()
+    const { decisions, entries } = runHourSync(this.world, this.brains)
+    for (const id of VILLAGER_IDS) {
+      const d = decisions[id]
+      if (d && d.action.type !== 'idle' && d.thought !== this.thoughts[id]?.text) {
+        this.thoughts[id] = { text: d.thought, atMs: this.elapsedMs }
+      }
+    }
+    for (const entry of entries) {
+      const text = describe(entry)
+      if (text) this.happenings.unshift({ id: this.nextHappeningId++, tick: entry.tick, text })
+    }
+    this.happenings.length = Math.min(this.happenings.length, TICKER_SIZE)
+  }
+
+  private publish(): void {
+    this.snapshot = {
+      seed: this.world.seed,
+      tick: this.world.tick,
+      paused: this.paused,
+      speed: this.speed,
+      happenings: [...this.happenings],
+    }
+    for (const listener of this.listeners) listener()
+  }
+}
