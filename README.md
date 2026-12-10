@@ -24,6 +24,7 @@ npm test           # run tests
 npm run lint       # lint
 npm run typecheck  # type-check (app, engine, config)
 npm run build      # production build
+npm run sim -- --seed 42 --days 28   # run an island year in the terminal (no browser)
 ```
 
 ## License

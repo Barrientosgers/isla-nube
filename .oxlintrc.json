@@ -7,7 +7,12 @@
   },
   "overrides": [
     {
-      "files": ["src/engine/**"],
+      "files": [
+        "src/engine/**",
+        "src/brains/brain.ts",
+        "src/brains/rule-brain.ts",
+        "src/brains/runner.ts"
+      ],
       "rules": {
         "no-restricted-globals": [
           "error",
