@@ -209,6 +209,23 @@ user has reviewed and approved the changes.
   https://barrientosgers.github.io/isla-nube/. The public site runs RuleBrain only (no AI, no keys).
 - `base: '/isla-nube/'` in `vite.config.ts` for GitHub Pages.
 - This CLAUDE.md is public in the repo; it must never contain secrets.
+- Saves (Phase 3): IndexedDB, keyed by seed, keeping the 5 most recently played islands; with
+  no `?seed` the last-played island opens. Versioned save format, checked on load; a damaged
+  save is moved to `backup:<seed>` and the island starts fresh. No new packages (MemoryStore in
+  tests, real Chrome check for IndexedDB).
+- Log compaction at save time: the last 7 island days in full, plus notable entries forever.
+- Time away: 1 real hour = 1 island day, capped at 28 island days per return, simulated with
+  RuleBrain, then a "While you were away" recap. Autosave each island day, on tab hide and on
+  page close; catch up after a tab has been hidden for more than 1 minute.
+
+## Progress
+
+- Phases 0-2: done and merged. Live site deployed on every push to `main`.
+- Phase 3 (branch `phase-3-save-and-catch-up`):
+  1. Done: save format, log compaction, KeyValueStore (MemoryStore + IndexedDbStore).
+  2. Done: catch-up and recap (`src/sim/catch-up.ts`, `src/sim/recap.ts`).
+  3. Next: save manager (autosave), WelcomeBack dialog, App wiring, real-browser checks, PR #3.
+- Known gap: with RuleBrain, relationships only rise, so grudges never appear yet (Phase 4/5).
 
 ## Architecture rules
 
@@ -231,6 +248,6 @@ src/
   sim/       browser simulation controller, happenings   (Phase 2)
   render/    canvas renderer, layout and palette math    (Phase 2)
   ui/        React components                            (Phase 2+)
-  storage/   IndexedDB saves                             (Phase 3)
+  storage/   save format, stores, IndexedDB              (Phase 3)
   replay/    replay export and playback                  (Phase 10)
 ```
