@@ -27,7 +27,7 @@ export const INVENTIONS = [
 export type InventionId = (typeof INVENTIONS)[number]['id']
 
 /** Breakthroughs needed to finish one invention. */
-export const BREAKTHROUGHS_NEEDED = 5
+export const BREAKTHROUGHS_NEEDED = 8
 
 export function hasInvention(world: WorldState, id: InventionId): boolean {
   return world.milestones.inventions.some((i) => i.id === id)

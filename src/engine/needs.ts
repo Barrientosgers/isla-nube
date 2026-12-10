@@ -27,6 +27,8 @@ export const WARMTH_OUTDOORS: Record<Season, { day: number; night: number }> = {
   winter: { day: -3, night: -5 },
 }
 export const WARMTH_SHELTERED = 4
+/** Per hour, happiness drifts back toward 50 by this much. */
+export const HAPPINESS_DRIFT = 0.5
 export const STORM_CHILL = -2
 
 /** Below this, a need starts to hurt happiness. */
@@ -50,7 +52,8 @@ export function isSheltered(world: WorldState, v: VillagerState): boolean {
 
 /**
  * Decide whether the village fire burns this hour, and use up its wood.
- * It burns at night when someone in the Village has no finished home.
+ * It burns on cold nights (autumn and winter) when someone in the Village has
+ * no finished home. It takes 1 wood every 2 hours (every 4 with the clay stove).
  */
 export function updateFire(world: WorldState, clock: Clock): void {
   const wasLit = world.fireLit
@@ -59,12 +62,13 @@ export function updateFire(world: WorldState, clock: Clock): void {
     const v = world.villagers[id]
     return v.travel === null && v.location === 'village' && !homeOf(world, id)?.complete
   })
-  if (!fire || !clock.isNight || !someoneNeedsIt) {
+  const coldNight = clock.isNight && WARMTH_OUTDOORS[clock.season].night <= -2
+  if (!fire || !coldNight || !someoneNeedsIt) {
     world.fireLit = false
     return
   }
-  // The clay stove halves fuel use: it only takes wood on even hours.
-  const fuel = hasInvention(world, 'clay-stove') && clock.hour % 2 === 1 ? 0 : 1
+  const every = hasInvention(world, 'clay-stove') ? 4 : 2
+  const fuel = clock.hour % every === 0 ? 1 : 0
   if (world.stockpile.wood >= fuel) {
     world.stockpile.wood -= fuel
     world.fireLit = true
@@ -94,8 +98,8 @@ export function applyNeeds(
   }
 
   // Happiness drifts back toward 50, and suffers when needs are low.
-  if (n.happiness > 50) n.happiness -= 0.25
-  else if (n.happiness < 50) n.happiness += 0.25
+  if (n.happiness > 50) n.happiness = Math.max(50, n.happiness - HAPPINESS_DRIFT)
+  else if (n.happiness < 50) n.happiness = Math.min(50, n.happiness + HAPPINESS_DRIFT)
   if (n.food < LOW_NEED) n.happiness -= 1
   if (n.warmth < LOW_NEED) n.happiness -= 1
   if (n.energy < 15) n.happiness -= 0.5

@@ -19,11 +19,14 @@ export interface BuildCost {
 }
 
 export const BUILD_COSTS: Record<StructureKind, BuildCost> = {
-  house: { wood: 20, stone: 10, hours: 24 },
+  house: { wood: 30, stone: 15, hours: 48 },
   fire: { wood: 5, stone: 0, hours: 2 },
 }
 
 export const HOUSE_CAPACITY = 2
+
+/** At most this many villagers can work on one building in the same hour. */
+export const MAX_BUILDERS_PER_HOUR = 2
 
 export const BUILD_PLACE: PlaceId = 'village'
 

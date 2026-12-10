@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { allGoalProgress, goalProgress } from './goals.ts'
+import { BUILD_COSTS } from './structures.ts'
 import { give, testWorld } from './test-utils.ts'
 
 describe('secret goal progress', () => {
@@ -20,10 +21,12 @@ describe('secret goal progress', () => {
       id: 's1',
       kind: 'house' as const,
       place: 'village' as const,
-      progress: 12,
+      progress: BUILD_COSTS.house.hours / 2,
       complete: false,
       builders: ['bruno' as const],
       residents: [],
+      lastWorkTick: -1,
+      workersThisHour: 0,
     }
     world.structures.push(house)
     expect(goalProgress(world, 'bruno')).toBe(50)

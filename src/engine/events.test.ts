@@ -35,7 +35,8 @@ describe('random events', () => {
     setTime(world, 8, 23)
     world.places['berry-fields'].stock.food = 10
     step(world, {}, CALM)
-    expect(world.places['berry-fields'].stock.food).toBe(19)
+    const berries = PLACES['berry-fields'].sources[0]
+    expect(world.places['berry-fields'].stock.food).toBe(10 + berries.regrowPerDay.summer)
     world.places['berry-fields'].stock.food = 59
     runHours(world, 24)
     expect(world.places['berry-fields'].stock.food).toBe(PLACES['berry-fields'].sources[0].max)

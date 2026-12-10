@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseAction } from './actions.ts'
 import { triggerEvent } from './events.ts'
 import { BREAKTHROUGHS_NEEDED } from './inventions.ts'
+import { BUILD_COSTS, MAX_BUILDERS_PER_HOUR } from './structures.ts'
 import { step } from './step.ts'
 import { act, give, put, runHours, testWorld, CALM } from './test-utils.ts'
 
@@ -129,23 +130,31 @@ describe('eating', () => {
 })
 
 describe('building', () => {
-  it('pays for a house up front, then finishes after 24 hours of work', () => {
+  it('pays for a house up front, then finishes after its hours of work', () => {
     const world = testWorld()
-    give(world, 'bruno', { wood: 20 })
-    world.stockpile.stone = 10
-    const both = () => ({
-      bruno: { type: 'build', kind: 'house' },
-      mei: { type: 'build', kind: 'house' },
-    })
-    // Bruno pays and starts alone; then Mei joins in.
+    const cost = BUILD_COSTS.house
+    give(world, 'bruno', { wood: cost.wood })
+    world.stockpile.stone = cost.stone
+    // Bruno pays and starts alone.
     act(world, 'bruno', { type: 'build', kind: 'house' })
     expect(world.villagers.bruno.inventory.wood).toBe(0)
     expect(world.stockpile.stone).toBe(0)
-    runHours(world, 11, both)
-    expect(world.structures[0]).toMatchObject({ kind: 'house', progress: 23, complete: false })
 
-    const entries = step(world, both(), CALM)
-    expect(world.structures[0]).toMatchObject({ complete: true, residents: ['bruno', 'mei'] })
+    // Then three try to help each hour, but only two fit.
+    const three = () => ({
+      bruno: { type: 'build', kind: 'house' },
+      mei: { type: 'build', kind: 'house' },
+      coco: { type: 'build', kind: 'house' },
+    })
+    const hoursLeft = (cost.hours - 1) / MAX_BUILDERS_PER_HOUR
+    runHours(world, Math.ceil(hoursLeft) - 1, three)
+    expect(world.structures[0].complete).toBe(false)
+    expect(world.log.some((e) => e.type === 'rejected' && e.reason === 'crowded')).toBe(true)
+
+    const entries = step(world, three(), CALM)
+    expect(world.structures[0].complete).toBe(true)
+    expect(world.structures[0].residents).toHaveLength(2)
+    expect(world.structures[0].residents).toContain('bruno')
     expect(world.villagers.bruno.homeId).toBe(world.structures[0].id)
     expect(entries).toContainEqual(expect.objectContaining({ type: 'structure-completed' }))
   })
@@ -162,7 +171,7 @@ describe('building', () => {
   it('allows only one village fire', () => {
     const world = testWorld()
     world.stockpile.wood = 20
-    runHours(world, 2, () => ({ bruno: { type: 'build', kind: 'fire' } }))
+    runHours(world, BUILD_COSTS.fire.hours, () => ({ bruno: { type: 'build', kind: 'fire' } }))
     expect(world.structures).toHaveLength(1)
     expect(world.structures[0].complete).toBe(true)
     expect(reasons(act(world, 'bruno', { type: 'build', kind: 'fire' }))).toEqual(['already-built'])

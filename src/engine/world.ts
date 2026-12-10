@@ -80,6 +80,9 @@ export interface Structure {
   complete: boolean
   builders: VillagerId[]
   residents: VillagerId[]
+  /** Tick of the last hour of work, and how many worked on it then. */
+  lastWorkTick: number
+  workersThisHour: number
 }
 
 export type EventKind = 'storm' | 'drought' | 'glowing-stones' | 'stranger'

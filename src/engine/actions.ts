@@ -23,7 +23,13 @@ import {
 } from './places.ts'
 import { RESOURCE_KINDS, emptyInventory, type Inventory, type ResourceKind } from './resources.ts'
 import { chance, nextFloat, pick } from './rng.ts'
-import { BUILD_COSTS, BUILD_PLACE, completeStructure, unfinished } from './structures.ts'
+import {
+  BUILD_COSTS,
+  BUILD_PLACE,
+  MAX_BUILDERS_PER_HOUR,
+  completeStructure,
+  unfinished,
+} from './structures.ts'
 import { HOURS_PER_DAY, type Clock } from './time.ts'
 import {
   adjustRelationship,
@@ -72,6 +78,7 @@ export type RejectReason =
   | 'insufficient'
   | 'declined'
   | 'too-tired'
+  | 'crowded'
 
 /** Decides whether `to` accepts a trade proposed by `from`. */
 export type TradeJudge = (
@@ -280,6 +287,8 @@ export function resolveAction(
           complete: false,
           builders: [],
           residents: [],
+          lastWorkTick: -1,
+          workersThisHour: 0,
         }
         world.structures.push(site)
         record(world, {
@@ -289,6 +298,14 @@ export function resolveAction(
           by: v.id,
         })
       }
+      if (site.lastWorkTick !== world.tick) {
+        site.lastWorkTick = world.tick
+        site.workersThisHour = 0
+      }
+      if (site.workersThisHour >= MAX_BUILDERS_PER_HOUR) {
+        return reject(world, v, action, 'crowded')
+      }
+      site.workersThisHour += 1
       site.progress += 1
       if (!site.builders.includes(v.id)) site.builders.push(v.id)
       record(world, { type: 'action', villager: v.id, action })
@@ -314,8 +331,8 @@ export function resolveAction(
       if (!other) return reject(world, v, action, 'target-unavailable')
       adjustRelationship(world, v.id, other.id, 2)
       adjustRelationship(world, other.id, v.id, 2)
-      v.needs.happiness = clamp(v.needs.happiness + 3)
-      other.needs.happiness = clamp(other.needs.happiness + 2)
+      v.needs.happiness = clamp(v.needs.happiness + 1)
+      other.needs.happiness = clamp(other.needs.happiness + 1)
       record(world, { type: 'action', villager: v.id, action })
       return
     }
@@ -358,14 +375,14 @@ export function resolveAction(
 
     case 'perform': {
       const audience = companions(world, v).filter((o) => !ctx.asleep.has(o.id))
-      v.needs.happiness = clamp(v.needs.happiness + 3)
+      v.needs.happiness = clamp(v.needs.happiness + 2)
       for (const o of audience) {
-        o.needs.happiness = clamp(o.needs.happiness + 4)
+        o.needs.happiness = clamp(o.needs.happiness + 2)
         adjustRelationship(world, o.id, v.id, 1)
       }
       v.stats.bestAudience = Math.max(v.stats.bestAudience, audience.length)
       const festival =
-        v.location === 'village' && audience.length >= FESTIVAL_AUDIENCE && !festivalToday(world)
+        v.location === 'village' && audience.length >= FESTIVAL_AUDIENCE && !recentFestival(world)
       if (festival) {
         world.milestones.festivals.push({ tick: world.tick, by: v.id, audience: audience.length })
         for (const o of [v, ...audience]) o.needs.happiness = clamp(o.needs.happiness + 15)
@@ -389,10 +406,13 @@ export function resolveAction(
 
 /** Audience needed (besides the performer) for a performance to become a festival. */
 export const FESTIVAL_AUDIENCE = 4
+/** A festival is special: at most one per this many days. */
+export const FESTIVAL_COOLDOWN_DAYS = 7
 
-function festivalToday(world: WorldState): boolean {
-  const today = Math.floor(world.tick / HOURS_PER_DAY)
-  return world.milestones.festivals.some((f) => Math.floor(f.tick / HOURS_PER_DAY) === today)
+/** True if the last festival was less than FESTIVAL_COOLDOWN_DAYS ago. */
+export function recentFestival(world: WorldState): boolean {
+  const last = world.milestones.festivals.at(-1)
+  return last !== undefined && world.tick - last.tick < FESTIVAL_COOLDOWN_DAYS * HOURS_PER_DAY
 }
 
 /** Pay a cost from the villager's pockets first, then the stockpile. False if short. */
@@ -409,8 +429,10 @@ function payFromPocketsThenStockpile(world: WorldState, v: VillagerState, cost: 
   return true
 }
 
-/** Base chance per hour of climbing to the summit of Pico Nube. */
-export const SUMMIT_CHANCE = 0.04
+/** Hours of climbing needed to learn the route before the summit is possible. */
+export const SUMMIT_MIN_CLIMB = 30
+/** Chance per hour of reaching the summit, once the route is known. */
+export const SUMMIT_CHANCE = 0.02
 /** Chance per hour of finding something while exploring elsewhere. */
 export const FIND_CHANCE = 0.15
 export const EXPLORE_ENERGY_COST = 2
@@ -428,7 +450,7 @@ function explore(world: WorldState, v: VillagerState, action: Action, storm: boo
     }
     v.stats.climbHours += 1
     const odds = SUMMIT_CHANCE * (isEventActive(world, 'glowing-stones') ? 2 : 1)
-    if (chance(world.rng, odds)) {
+    if (v.stats.climbHours > SUMMIT_MIN_CLIMB && chance(world.rng, odds)) {
       world.milestones.summitReachedBy.push(v.id)
       v.needs.happiness = clamp(v.needs.happiness + 30)
       record(world, { type: 'summit-reached', villager: v.id })

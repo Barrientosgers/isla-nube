@@ -51,6 +51,8 @@ describe('needs', () => {
       complete: true,
       builders: ['bruno'],
       residents: ['bruno'],
+      lastWorkTick: -1,
+      workersThisHour: 0,
     })
     world.villagers.bruno.homeId = 's1'
     setTime(world, 22, 20)
@@ -69,18 +71,43 @@ describe('needs', () => {
       complete: true,
       builders: ['bruno'],
       residents: [],
+      lastWorkTick: -1,
+      workersThisHour: 0,
     })
     world.stockpile.wood = 1
-    setTime(world, 22, 20)
+    setTime(world, 22, 20) // a winter night
     world.villagers.mei.needs.warmth = 50
     step(world, {}, CALM)
     expect(world.fireLit).toBe(true)
     expect(world.stockpile.wood).toBe(0)
     expect(world.villagers.mei.needs.warmth).toBe(54)
 
+    // One wood lasts two hours; then the fire goes out.
+    step(world, {}, CALM)
+    expect(world.fireLit).toBe(true)
     const entries = step(world, {}, CALM)
     expect(world.fireLit).toBe(false)
     expect(entries).toContainEqual(expect.objectContaining({ type: 'fire-out' }))
+  })
+
+  it('the fire is not lit on mild spring and summer nights (no wasted wood)', () => {
+    const world = testWorld()
+    world.structures.push({
+      id: 's1',
+      kind: 'fire',
+      place: 'village',
+      progress: 2,
+      complete: true,
+      builders: ['bruno'],
+      residents: [],
+      lastWorkTick: -1,
+      workersThisHour: 0,
+    })
+    world.stockpile.wood = 10
+    setTime(world, 2, 22) // a spring night
+    step(world, {}, CALM)
+    expect(world.fireLit).toBe(false)
+    expect(world.stockpile.wood).toBe(10)
   })
 
   it('hunger collapse costs half a day and some happiness, then the villager recovers', () => {
