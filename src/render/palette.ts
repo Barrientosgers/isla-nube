@@ -43,7 +43,7 @@ export function daylight(season: Season, hour: number, fraction = 0): number {
 }
 
 export const NIGHT_SKY = '#0b1430'
-const DUSK = '#f39a6b'
+const DUSK = '#ffb07a'
 const DAY_SKY: Record<Season, string> = {
   spring: '#8fd0f0',
   summer: '#6ec3f2',
@@ -52,11 +52,14 @@ const DAY_SKY: Record<Season, string> = {
 }
 
 export function skyColor(season: Season, hour: number, fraction = 0): string {
+  return mix(NIGHT_SKY, DAY_SKY[season], daylight(season, hour, fraction))
+}
+
+/** The sky near the horizon: a warm glow at dawn and dusk. */
+export function horizonColor(season: Season, hour: number, fraction = 0): string {
   const light = daylight(season, hour, fraction)
-  const base = mix(NIGHT_SKY, DAY_SKY[season], light)
-  // A warm glow while the light is changing.
   const glow = light > 0 && light < 1 ? 1 - Math.abs(light - 0.5) * 2 : 0
-  return mix(base, DUSK, glow * 0.55)
+  return mix(mix(skyColor(season, hour, fraction), '#ffffff', 0.25 * light), DUSK, glow * 0.8)
 }
 
 export interface LandColors {

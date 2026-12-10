@@ -59,11 +59,11 @@ export function positionOf(world: WorldState, id: VillagerId): Point {
 /** Village building plots, as offsets from the Village center (map units). */
 const HOUSE_PLOTS: Point[] = [
   { x: -11, y: -3 },
-  { x: 11, y: -3 },
   { x: -12, y: 6 },
-  { x: 12, y: 6 },
-  { x: -6, y: -9 },
-  { x: 6, y: -9 },
+  { x: 13, y: 6 },
+  { x: -4, y: -9 },
+  { x: -19, y: 1 },
+  { x: 19, y: -1 },
 ]
 
 /** Where the n-th building of a kind stands, in map units. */

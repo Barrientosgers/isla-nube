@@ -28,28 +28,15 @@ body {
   min-height: 100vh;
 }
 
-.placeholder {
-  min-height: 100vh;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  padding: 2rem;
+.app {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
-.placeholder h1 {
-  margin: 0;
-  font-size: clamp(2.5rem, 8vw, 4.5rem);
-  color: var(--text-strong);
-  letter-spacing: -0.02em;
-}
-
-.placeholder .tagline {
-  color: var(--sky);
-  font-size: 1.25rem;
-  margin: 0.5rem 0 1.5rem;
-}
-
-.placeholder p {
-  color: var(--muted);
-  margin: 0.25rem 0;
+.island-canvas {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: block;
 }

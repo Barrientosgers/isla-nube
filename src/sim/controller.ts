@@ -176,7 +176,8 @@ export class SimulationController {
     const { decisions, entries } = runHourSync(this.world, this.brains)
     for (const id of VILLAGER_IDS) {
       const d = decisions[id]
-      if (d && d.action.type !== 'idle' && d.thought !== this.thoughts[id]?.text) {
+      const quiet = d?.action.type === 'idle' || d?.action.type === 'sleep'
+      if (d && !quiet && d.thought !== this.thoughts[id]?.text) {
         this.thoughts[id] = { text: d.thought, atMs: this.elapsedMs }
       }
     }
