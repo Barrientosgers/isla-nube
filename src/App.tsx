@@ -4,6 +4,7 @@ import { SimulationController } from './sim/controller.ts'
 import { openIsland } from './sim/session.ts'
 import { Controls } from './ui/Controls.tsx'
 import { IslandCanvas } from './ui/IslandCanvas.tsx'
+import { Inspector } from './ui/Inspector.tsx'
 import { StatusBar } from './ui/StatusBar.tsx'
 import { Ticker } from './ui/Ticker.tsx'
 import { startUp, type StartUp } from './ui/start-up.ts'
@@ -94,6 +95,7 @@ function Island({ started }: { started: StartUp }) {
             </button>
           </p>
         )}
+        <Inspector controller={controller} snapshot={snapshot} />
         <Ticker snapshot={snapshot} />
         <p className="about">
           Six AI villagers with no memories, no rules and no shared language. Right now they think

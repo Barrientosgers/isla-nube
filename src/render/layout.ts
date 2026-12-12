@@ -104,3 +104,25 @@ export function fitMap(width: number, height: number): Viewport {
 export function toScreen(p: Point, vp: Viewport): Point {
   return { x: vp.offsetX + p.x * vp.scale, y: vp.offsetY + p.y * vp.scale }
 }
+
+/** The opposite of `toScreen`: a pixel position back to map units. */
+export function toMap(p: Point, vp: Viewport): Point {
+  return { x: (p.x - vp.offsetX) / vp.scale, y: (p.y - vp.offsetY) / vp.scale }
+}
+
+/** How close, in map units, a click must be to a villager to pick them. */
+export const PICK_RADIUS = 3.5
+
+/** The villager nearest to `point` (map units) within PICK_RADIUS, or null. */
+export function villagerAt(positions: Record<VillagerId, Point>, point: Point): VillagerId | null {
+  let best: VillagerId | null = null
+  let bestDistance = PICK_RADIUS
+  for (const id of VILLAGER_IDS) {
+    const distance = Math.hypot(positions[id].x - point.x, positions[id].y - point.y)
+    if (distance <= bestDistance) {
+      best = id
+      bestDistance = distance
+    }
+  }
+  return best
+}

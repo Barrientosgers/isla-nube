@@ -177,6 +177,27 @@ describe('SimulationController.load', () => {
   })
 })
 
+describe('SimulationController.select', () => {
+  it('opens and closes the inspector through the snapshot', () => {
+    const c = new SimulationController(1)
+    expect(c.getSnapshot().selected).toBeNull()
+    c.select('mei')
+    expect(c.getSnapshot().selected).toBe('mei')
+    c.select(null)
+    expect(c.getSnapshot().selected).toBeNull()
+  })
+
+  it('does not notify when the choice does not change', () => {
+    const c = new SimulationController(1)
+    let calls = 0
+    c.subscribe(() => calls++)
+    c.select(null)
+    c.select('luma')
+    c.select('luma')
+    expect(calls).toBe(1)
+  })
+})
+
 describe('SimulationController.onTick', () => {
   it('reports the tick after each batch of hours, not on every frame', () => {
     const c = new SimulationController(1)

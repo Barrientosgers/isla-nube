@@ -61,6 +61,8 @@ export interface Snapshot {
   paused: boolean
   speed: Speed
   happenings: Happening[]
+  /** The villager whose inspector is open, if any. */
+  selected: VillagerId | null
   /** Weather and other ongoing events, for the status bar. */
   events: EventKind[]
 }
@@ -76,6 +78,7 @@ export class SimulationController {
   private carryMs = 0
   private paused = false
   private speed: Speed = 1
+  private selected: VillagerId | null = null
   private happenings: Happening[] = []
   private nextHappeningId = 1
   private listeners = new Set<() => void>()
@@ -171,6 +174,13 @@ export class SimulationController {
     this.hoursPassed()
   }
 
+  /** Open (or, with null, close) the inspector for a villager. */
+  select(id: VillagerId | null): void {
+    if (id === this.selected) return
+    this.selected = id
+    this.publish()
+  }
+
   setSpeed(speed: Speed): void {
     this.speed = speed
     this.publish()
@@ -237,6 +247,7 @@ export class SimulationController {
       paused: this.paused,
       speed: this.speed,
       happenings: [...this.happenings],
+      selected: this.selected,
       events: this.world.activeEvents.map((e) => e.kind),
     }
     for (const listener of this.listeners) listener()
