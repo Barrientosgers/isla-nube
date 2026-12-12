@@ -235,18 +235,32 @@ user has reviewed and approved the changes.
     own browser.
   - Viewer experience is a priority (relationship web, follow-a-villager camera, conversations
     feed, Nube Times, timeline scrubbing, a short first-visit intro).
+- Dashboards (decided in Phase 4): every dashboard is a pure function of the world and its
+  event log (`src/sim/*.ts`, tested in Node), with a thin React view on top. That is why
+  replays and viewer mode can reuse them unchanged. Dashboards may only show counts that
+  survive log compaction (trades, firsts, notable events are kept; everyday talk is trimmed
+  after 7 days), so an old edition never shows a wrong number. The side panel uses tabs, and
+  clicking a villager on the map opens the Villagers tab.
 
 ## Progress
 
-- Phases 0-2: done and merged. Live site deployed on every push to `main`.
-- Phase 3 (branch `phase-3-save-and-catch-up`):
-  1. Done: save format, log compaction, KeyValueStore (MemoryStore + IndexedDbStore).
-  2. Done: catch-up and recap (`src/sim/catch-up.ts`, `src/sim/recap.ts`).
-  3. Done: SaveManager, controller `load`/`onTick`, start-up (`src/sim/session.ts`), autosave
-     hook, WelcomeBack dialog. Checked by hand in Chrome: IndexedDB save and resume, recap,
-     damaged-save fallback, hidden-tab catch-up.
-  4. Next: full gate, push, PR #3.
-- Known gap: with RuleBrain, relationships only rise, so grudges never appear yet (Phase 4/5).
+- Phases 0-3: done and merged. Live site deployed on every push to `main`.
+- Phase 4 (branch `phase-4-dashboards`): all seven steps built and checked by hand in Chrome;
+  next is PR #4.
+  1. Shared news scoring (`src/sim/news.ts`).
+  2. The Nube Times (`newspaper.ts`).
+  3. History Book (`history.ts`).
+  4. Conversations feed (`conversations.ts`).
+  5. Relationship web (`relationships.ts`, `RelationshipWeb.tsx`).
+  6. Thought inspector (`inspector.ts`, `Inspector.tsx`, click a villager on the map).
+  7. Tabbed side panel (`Tabs.tsx`: Villagers, Happenings, Chats, Times, Web, History).
+- Known gaps, to be filled in by Phase 5 (AI villagers):
+  - With RuleBrain, relationships only rise, so grudges and rivals never appear yet.
+  - Villagers have no words: the Chats feed, the Times and the inspector's "Recently" list are
+    templated summaries, and there are no real memories yet.
+  - UI components (autosave hook, dialogs, dashboards) have no automated tests; they are
+    checked by hand in Chrome. Adding a component-test library would be a package change to
+    decide with the user.
 
 ## Architecture rules
 
