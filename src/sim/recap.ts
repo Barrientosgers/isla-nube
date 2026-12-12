@@ -15,6 +15,7 @@ import {
   type VillagerId,
   type WorldState,
 } from '../engine/index.ts'
+import { mutual } from './relationships.ts'
 import { byImportance, chronological, newsItems, type NewsItem } from './news.ts'
 
 /** What we need to remember about the island before catching up. */
@@ -107,8 +108,4 @@ export function buildRecap(before: RecapBefore, world: WorldState, entries: LogE
       trades: entries.filter((e) => e.type === 'trade').length,
     },
   }
-}
-
-function mutual(relationships: Relationships, a: VillagerId, b: VillagerId): number {
-  return Math.round(((relationships[a][b] ?? 0) + (relationships[b][a] ?? 0)) / 2)
 }

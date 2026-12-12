@@ -232,6 +232,73 @@ input {
   margin-top: 1rem;
 }
 
+.web h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+
+.web svg {
+  width: 100%;
+  max-width: 22rem;
+  display: block;
+}
+
+.web .hit {
+  stroke: transparent;
+  stroke-width: 4;
+  cursor: pointer;
+}
+
+.web .bond {
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.web .edge:focus-visible {
+  outline: none;
+}
+
+.web .edge:focus-visible .bond,
+.web .edge[data-picked='true'] .bond {
+  stroke: var(--text-strong);
+}
+
+.web .tier-rivals .bond {
+  stroke: #e0566b;
+}
+
+.web .tier-tense .bond {
+  stroke: #e8975a;
+}
+
+.web .tier-neutral .bond {
+  stroke: #3a4668;
+}
+
+.web .tier-friends .bond {
+  stroke: var(--sky);
+}
+
+.web .tier-close .bond {
+  stroke: var(--accent);
+}
+
+.web .node text {
+  font-size: 4px;
+  fill: var(--text);
+}
+
+.web .pair h3 {
+  margin: 0.6rem 0 0;
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+
+.web .pair p {
+  margin: 0.2rem 0 0;
+}
+
 @media (max-width: 860px) {
   .app {
     height: auto;
