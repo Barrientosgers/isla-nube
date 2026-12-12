@@ -5,6 +5,7 @@ import {
   BUBBLE_MS,
   MAX_FRAME_MS,
   MORNING_HOUR,
+  SPEEDS,
   SimulationController,
   TICKER_SIZE,
   randomSeed,
@@ -130,6 +131,76 @@ describe('SimulationController', () => {
     c.reset(99)
     expect(c.world).toStrictEqual(createWorld(99))
     expect(c.getSnapshot()).toMatchObject({ seed: 99, happenings: [] })
+  })
+})
+
+describe('SimulationController.load', () => {
+  it('continues a given world, with its saved speed', () => {
+    const world = createWorld(9)
+    fastForward(world, 30)
+    const c = new SimulationController(1)
+    c.load(world, 5)
+    expect(c.world).toBe(world)
+    expect(c.getSnapshot()).toMatchObject({ seed: 9, tick: world.tick, speed: 5 })
+    expect(c.settings.speed).toBe(5)
+    play(c, 1000)
+    expect(c.world.tick).toBe(6 + 30 + 5) // start tick + saved hours + 1 s at 5x
+  })
+
+  it('falls back to 1x for a speed it does not know', () => {
+    const c = new SimulationController(1)
+    c.load(createWorld(2), 7)
+    expect(SPEEDS).not.toContain(7)
+    expect(c.settings.speed).toBe(1)
+  })
+
+  it('clears thoughts and the ticker from the previous island', () => {
+    const c = new SimulationController(1)
+    play(c, 30_000)
+    c.load(createWorld(2))
+    expect(c.thoughts).toStrictEqual({})
+    expect(c.getSnapshot().happenings).toStrictEqual([])
+  })
+
+  it('matches an uninterrupted run of the same seed', () => {
+    const live = new SimulationController(4)
+    const loaded = new SimulationController(1)
+    const world = createWorld(4)
+    fastForward(world, 20)
+    loaded.load(world)
+    for (let i = 0; i < 20; i++) live.stepHour()
+    for (let i = 0; i < 10; i++) {
+      live.stepHour()
+      loaded.stepHour()
+    }
+    expect(loaded.world).toStrictEqual(live.world)
+  })
+})
+
+describe('SimulationController.onTick', () => {
+  it('reports the tick after each batch of hours, not on every frame', () => {
+    const c = new SimulationController(1)
+    const ticks: number[] = []
+    c.onTick((t) => ticks.push(t))
+    const start = c.world.tick
+    play(c, 500) // less than an hour
+    expect(ticks).toStrictEqual([])
+    play(c, 1500)
+    c.stepHour()
+    c.nextMorning()
+    expect(ticks[0]).toBe(start + 1)
+    expect(ticks.at(-1)).toBe(c.world.tick)
+    expect(ticks.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('stops reporting after unsubscribe', () => {
+    const c = new SimulationController(1)
+    let calls = 0
+    const off = c.onTick(() => calls++)
+    c.stepHour()
+    off()
+    c.stepHour()
+    expect(calls).toBe(1)
   })
 })
 

@@ -79,6 +79,7 @@ export class SimulationController {
   private happenings: Happening[] = []
   private nextHappeningId = 1
   private listeners = new Set<() => void>()
+  private tickListeners = new Set<(tick: number) => void>()
   private snapshot!: Snapshot
   private readonly brains: BrainMap<SyncBrain>
 
@@ -95,6 +96,36 @@ export class SimulationController {
     this.happenings = []
     this.carryMs = 0
     this.publish()
+  }
+
+  /**
+   * Continue an island from a saved (and possibly caught-up) world. The
+   * controller takes ownership of `world` and mutates it from here on.
+   * Per-session extras (thought bubbles, the ticker) start empty.
+   */
+  load(world: WorldState, speed: number = 1): void {
+    this.world = world
+    this.speed = SPEEDS.find((s) => s === speed) ?? 1
+    this.previous = this.positions()
+    this.thoughts = {}
+    this.happenings = []
+    this.carryMs = 0
+    this.publish()
+  }
+
+  /** What a save needs besides the world. */
+  get settings(): { speed: number } {
+    return { speed: this.speed }
+  }
+
+  /**
+   * Call `listener` after each batch of simulated hours, with the new tick. A
+   * batch is one animation frame, one step, or one "next day". Returns an
+   * unsubscribe function. Used for autosave.
+   */
+  onTick(listener: (tick: number) => void): () => void {
+    this.tickListeners.add(listener)
+    return () => this.tickListeners.delete(listener)
   }
 
   /** 0..1: how far we are into the next game hour. */
@@ -119,7 +150,7 @@ export class SimulationController {
       hours++
     }
     if (hours === MAX_HOURS_PER_FRAME) this.carryMs = Math.min(this.carryMs, MS_PER_HOUR * 0.99)
-    if (hours > 0) this.publish()
+    if (hours > 0) this.hoursPassed()
     return hours
   }
 
@@ -127,7 +158,7 @@ export class SimulationController {
   stepHour(): void {
     this.runOneHour()
     this.carryMs = 0
-    this.publish()
+    this.hoursPassed()
   }
 
   /** Run until the next morning (at least one hour, at most a day). */
@@ -137,7 +168,7 @@ export class SimulationController {
       if (clockAt(this.world.tick).hour === MORNING_HOUR) break
     }
     this.carryMs = 0
-    this.publish()
+    this.hoursPassed()
   }
 
   setSpeed(speed: Speed): void {
@@ -192,6 +223,11 @@ export class SimulationController {
       if (text) this.happenings.unshift({ id: this.nextHappeningId++, tick: entry.tick, text })
     }
     this.happenings.length = Math.min(this.happenings.length, TICKER_SIZE)
+  }
+
+  private hoursPassed(): void {
+    this.publish()
+    for (const listener of this.tickListeners) listener(this.world.tick)
   }
 
   private publish(): void {
