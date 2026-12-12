@@ -15,7 +15,8 @@ import {
   type VillagerId,
   type WorldState,
 } from '../engine/index.ts'
-import { describe } from './happenings.ts'
+import { mutual } from './relationships.ts'
+import { byImportance, chronological, newsItems, type NewsItem } from './news.ts'
 
 /** What we need to remember about the island before catching up. */
 export interface RecapBefore {
@@ -65,47 +66,13 @@ export function snapshotBefore(world: WorldState): RecapBefore {
   }
 }
 
-/** How big a story each kind of entry is; unlisted kinds are not news. */
-function importance(entry: LogEntry): number {
-  switch (entry.type) {
-    case 'summit-reached':
-      return 100
-    case 'invention':
-      return 90
-    case 'structure-completed':
-      return entry.kind === 'house' ? 80 : 60
-    case 'performance':
-      return entry.festival ? 70 : 0
-    case 'explosion':
-      return 50
-    case 'collapsed':
-      return 40
-    case 'event-started':
-      return 35
-    case 'fire-out':
-      return 30
-    case 'structure-started':
-      return 20
-    default:
-      return 0
-  }
-}
-
 export function buildRecap(before: RecapBefore, world: WorldState, entries: LogEntry[]): Recap {
-  const news: (Moment & { score: number; order: number })[] = []
-  entries.forEach((entry, order) => {
-    const score = importance(entry)
-    const text = score > 0 ? describe(entry) : null
-    if (text) news.push({ tick: entry.tick, day: clockAt(entry.tick).day, text, score, order })
-  })
-  const byImportance = (x: (typeof news)[number], y: (typeof news)[number]) =>
-    y.score - x.score || x.order - y.order
-  const chronological = (x: (typeof news)[number], y: (typeof news)[number]) => x.order - y.order
-  const plain = ({ tick, day, text }: Moment): Moment => ({ tick, day, text })
+  const news = newsItems(entries)
+  const plain = ({ tick, day, text }: NewsItem): Moment => ({ tick, day, text })
 
   const topMoments = news.toSorted(byImportance).slice(0, TOP_MOMENTS).toSorted(chronological)
 
-  const bestOfDay = new Map<number, (typeof news)[number]>()
+  const bestOfDay = new Map<number, NewsItem>()
   for (const moment of news.toSorted(byImportance))
     if (!bestOfDay.has(moment.day)) bestOfDay.set(moment.day, moment)
   const headlines = [...bestOfDay.values()].toSorted(chronological)
@@ -141,8 +108,4 @@ export function buildRecap(before: RecapBefore, world: WorldState, entries: LogE
       trades: entries.filter((e) => e.type === 'trade').length,
     },
   }
-}
-
-function mutual(relationships: Relationships, a: VillagerId, b: VillagerId): number {
-  return Math.round(((relationships[a][b] ?? 0) + (relationships[b][a] ?? 0)) / 2)
 }

@@ -11,7 +11,7 @@ import { VILLAGER_IDS, clockAt, type VillagerId, type WorldState } from '../engi
 import { drawBubbles } from './bubbles.ts'
 import type { Ctx, Frame } from './draw-utils.ts'
 import { drawCloudSea, drawIsland, drawRiver, drawSky } from './island.ts'
-import { lerpPoint, positionOf, type Point, type Viewport } from './layout.ts'
+import { lerpPoint, positionOf, toScreen, type Point, type Viewport } from './layout.ts'
 import { daylight } from './palette.ts'
 import { drawLights, drawPlaceLabels, drawPlaces } from './places.ts'
 import { drawVillagers } from './villagers.ts'
@@ -24,6 +24,8 @@ export interface RenderInput {
   /** 0..1 progress into the next hour. */
   progress: number
   thoughtOf: (id: VillagerId) => string | null
+  /** The villager to ring, if the inspector is open. */
+  selected: VillagerId | null
   timeMs: number
   reducedMotion: boolean
 }
@@ -50,6 +52,7 @@ export function render(ctx: Ctx, vp: Viewport, input: RenderInput): void {
     world.villagers[id].collapsedHours > 0 ||
     (clock.isNight && world.villagers[id].travel === null && sleptLastHour(world, id))
   const drawn = drawVillagers(f, world, positions, asleep)
+  if (input.selected) drawSelection(ctx, vp, positions[input.selected], input.timeMs)
 
   drawNight(f)
   drawWeather(f, world, clock.season)
@@ -66,4 +69,17 @@ function sleptLastHour(world: WorldState, id: VillagerId): boolean {
     if (e.type === 'action' && e.villager === id) return e.action.type === 'sleep'
   }
   return false
+}
+
+/** A pulsing ring under the picked villager. */
+function drawSelection(ctx: Ctx, vp: Viewport, at: Point, timeMs: number): void {
+  const center = toScreen(at, vp)
+  const pulse = 1 + 0.08 * Math.sin(timeMs / 250)
+  ctx.save()
+  ctx.strokeStyle = '#ffb454'
+  ctx.lineWidth = Math.max(1.5, vp.scale * 0.35)
+  ctx.beginPath()
+  ctx.arc(center.x, center.y, vp.scale * 3.4 * pulse, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.restore()
 }

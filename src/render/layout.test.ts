@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { PLACES, VILLAGER_IDS, createWorld } from '../engine/index.ts'
-import { fitMap, lerpPoint, positionOf, structurePoint, toScreen } from './layout.ts'
+import {
+  PICK_RADIUS,
+  fitMap,
+  lerpPoint,
+  positionOf,
+  structurePoint,
+  toMap,
+  toScreen,
+  villagerAt,
+} from './layout.ts'
 
 describe('layout', () => {
   it('interpolates between two points', () => {
@@ -38,5 +47,33 @@ describe('layout', () => {
     expect((topLeft.x + bottomRight.x) / 2).toBeCloseTo(600)
     expect((topLeft.y + bottomRight.y) / 2).toBeCloseTo(300)
     expect(topLeft.y).toBeGreaterThan(0)
+  })
+})
+
+describe('picking villagers', () => {
+  const positions = Object.fromEntries(
+    VILLAGER_IDS.map((id, i) => [id, { x: 10 + i * 10, y: 50 }]),
+  ) as Record<(typeof VILLAGER_IDS)[number], { x: number; y: number }>
+
+  it('turns screen pixels back into map units', () => {
+    const vp = fitMap(800, 600)
+    expect(toMap(toScreen({ x: 37, y: 62 }, vp), vp)).toEqual({
+      x: expect.closeTo(37, 6),
+      y: expect.closeTo(62, 6),
+    })
+  })
+
+  it('picks the villager under the click', () => {
+    expect(villagerAt(positions, { x: 30.5, y: 51 })).toBe('tavi')
+  })
+
+  it('picks the nearest one when two are in reach', () => {
+    const close = { ...positions, mei: { x: 31, y: 50 } }
+    expect(villagerAt(close, { x: 30.8, y: 50 })).toBe('mei')
+  })
+
+  it('returns null on empty ground, just past the pick radius', () => {
+    expect(villagerAt(positions, { x: 30, y: 50 + PICK_RADIUS + 0.1 })).toBeNull()
+    expect(villagerAt(positions, { x: 95, y: 5 })).toBeNull()
   })
 })

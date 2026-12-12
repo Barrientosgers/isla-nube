@@ -1,0 +1,190 @@
+/**
+ * The thought inspector's data: everything worth knowing about one villager,
+ * gathered from the world and its log into a plain object a screen can show.
+ *
+ * "Recently" is derived from the log: what the villager did and what happened
+ * to them. It is not real memory (villagers do not remember anything yet; that
+ * arrives with AI brains in Phase 5), and it only reaches back as far as the
+ * log does, since old routine entries are trimmed from saves.
+ */
+
+import {
+  CAST,
+  PLACES,
+  RESOURCE_KINDS,
+  VILLAGER_IDS,
+  goalProgress,
+  type Inventory,
+  type LogEntry,
+  type Needs,
+  type VillagerId,
+  type WorldState,
+} from '../engine/index.ts'
+import { tierOf, type Tier } from './relationships.ts'
+
+/** Lines shown under "Recently". */
+export const RECENT_LINES = 8
+/** How far back through the log to look for them. */
+const LOOKBACK_ENTRIES = 400
+
+export interface RecentLine {
+  tick: number
+  text: string
+  /** Times in a row it happened ("Sleeps" x 8). */
+  count: number
+}
+
+export interface Feeling {
+  id: VillagerId
+  score: number
+  tier: Tier
+}
+
+export interface VillagerView {
+  id: VillagerId
+  name: string
+  species: string
+  role: string
+  personality: string
+  quirks: string[]
+  goal: { description: string; progress: number }
+  needs: Needs
+  inventory: Inventory
+  /** "At Crystal River", "Walking to the Village", "Collapsed at the quarry". */
+  where: string
+  hasHome: boolean
+  /** The latest thought, even after its bubble faded. */
+  thought: string | null
+  recent: RecentLine[]
+  /** How this villager feels about each of the others, warmest first. */
+  feelings: Feeling[]
+}
+
+const name = (id: VillagerId) => CAST[id].name
+
+const goods = (inventory: Partial<Inventory>): string =>
+  RESOURCE_KINDS.filter((kind) => (inventory[kind] ?? 0) > 0)
+    .map((kind) => `${inventory[kind]} ${kind}`)
+    .join(' and ')
+
+/** What this entry means for villager `id`, in a short line, or null if it is not about them. */
+function lineFor(entry: LogEntry, id: VillagerId): string | null {
+  switch (entry.type) {
+    case 'action': {
+      if (entry.villager !== id) return null
+      const a = entry.action
+      switch (a.type) {
+        case 'move':
+          return `Sets off for ${PLACES[a.to].name}`
+        case 'gather':
+          return entry.gained ? `Gathers ${goods(entry.gained)}` : 'Gathers'
+        case 'fish':
+          return 'Fishes'
+        case 'chop':
+          return 'Chops wood'
+        case 'mine':
+          return 'Mines stone'
+        case 'build':
+          return a.kind === 'house' ? 'Works on a house' : 'Works on the village fire'
+        case 'eat':
+          return 'Eats'
+        case 'sleep':
+          return 'Sleeps'
+        case 'talk':
+          return `Chats with ${name(a.with)}`
+        case 'deposit':
+          return `Puts ${a.amount} ${a.resource} in the stockpile`
+        case 'take':
+          return `Takes ${a.amount} ${a.resource} from the stockpile`
+        case 'perform':
+          return 'Performs'
+        case 'explore':
+          return 'Explores'
+        case 'invent':
+          return 'Tinkers on an invention'
+        default:
+          return null
+      }
+    }
+    case 'arrived':
+      return entry.villager === id ? `Arrives at ${PLACES[entry.place].name}` : null
+    case 'collapsed':
+      return entry.villager === id ? `Collapses from ${entry.cause}` : null
+    case 'recovered':
+      return entry.villager === id ? 'Gets back up' : null
+    case 'found':
+      return entry.villager === id ? `Finds ${entry.amount} ${entry.resource}` : null
+    case 'trade':
+      if (entry.from === id)
+        return `Gives ${goods(entry.give)} to ${name(entry.to)} for ${goods(entry.get)}`
+      if (entry.to === id)
+        return `Gets ${goods(entry.give)} from ${name(entry.from)} for ${goods(entry.get)}`
+      return null
+    case 'performance':
+      if (entry.by === id) return entry.festival ? 'Leads a festival' : 'Performs for an audience'
+      return entry.audience.includes(id) ? `Listens to ${name(entry.by)} perform` : null
+    case 'invention':
+      return entry.by === id ? 'Finishes an invention!' : null
+    case 'explosion':
+      return entry.by === id ? 'A machine explodes' : null
+    case 'summit-reached':
+      return entry.villager === id ? 'Reaches the summit of Pico Nube!' : null
+    default:
+      return null
+  }
+}
+
+/** The newest lines first, with identical lines in a row folded together. */
+function recentLines(log: LogEntry[], id: VillagerId): RecentLine[] {
+  const lines: RecentLine[] = []
+  for (let i = log.length - 1; i >= Math.max(0, log.length - LOOKBACK_ENTRIES); i--) {
+    const entry = log[i]!
+    const text = lineFor(entry, id)
+    if (!text) continue
+    const last = lines.at(-1)
+    if (last && last.text === text) last.count++
+    else if (lines.length < RECENT_LINES) lines.push({ tick: entry.tick, text, count: 1 })
+    else break
+  }
+  return lines
+}
+
+function whereIs(world: WorldState, id: VillagerId): string {
+  const v = world.villagers[id]
+  if (v.travel) return `Walking to ${PLACES[v.travel.to].name}`
+  const place = PLACES[v.location].name
+  return v.collapsedHours > 0 ? `Collapsed at ${place}` : `At ${place}`
+}
+
+export function inspect(world: WorldState, id: VillagerId, thought: string | null): VillagerView {
+  const cast = CAST[id]
+  const v = world.villagers[id]
+  const feelings = VILLAGER_IDS.filter((other) => other !== id)
+    .map((other): Feeling => {
+      const score = world.relationships[id][other] ?? 0
+      return { id: other, score, tier: tierOf(score) }
+    })
+    .toSorted((x, y) => y.score - x.score)
+
+  return {
+    id,
+    name: cast.name,
+    species: cast.species,
+    role: cast.role,
+    personality: cast.personality,
+    quirks: [...cast.quirks],
+    goal: { description: cast.secretGoal.description, progress: goalProgress(world, id) },
+    needs: {
+      food: Math.round(v.needs.food),
+      warmth: Math.round(v.needs.warmth),
+      happiness: Math.round(v.needs.happiness),
+      energy: Math.round(v.needs.energy),
+    },
+    inventory: { ...v.inventory },
+    where: whereIs(world, id),
+    hasHome: v.homeId !== null,
+    thought,
+    recent: recentLines(world.log, id),
+    feelings,
+  }
+}

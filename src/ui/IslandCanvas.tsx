@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
-import { fitMap } from '../render/layout.ts'
+import { useEffect, useRef, type MouseEvent } from 'react'
+import { fitMap, lerpPoint, positionOf, toMap, villagerAt, type Point } from '../render/layout.ts'
+import { VILLAGER_IDS, type VillagerId } from '../engine/index.ts'
 import { render } from '../render/renderer.ts'
 import type { SimulationController } from '../sim/controller.ts'
 
@@ -45,6 +46,7 @@ export function IslandCanvas({ controller }: Props) {
         previous: controller.previous,
         progress: controller.progress,
         thoughtOf: (id) => controller.visibleThought(id),
+        selected: controller.getSnapshot().selected,
         timeMs: controller.elapsedMs,
         reducedMotion: motionQuery.matches,
       })
@@ -58,9 +60,25 @@ export function IslandCanvas({ controller }: Props) {
     }
   }, [controller])
 
+  /** Click a villager to open their inspector; click empty ground to close it. */
+  const pick = (event: MouseEvent<HTMLCanvasElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const vp = fitMap(rect.width, rect.height)
+    const click = toMap({ x: event.clientX - rect.left, y: event.clientY - rect.top }, vp)
+    const positions = {} as Record<VillagerId, Point>
+    for (const id of VILLAGER_IDS)
+      positions[id] = lerpPoint(
+        controller.previous[id],
+        positionOf(controller.world, id),
+        controller.progress,
+      )
+    controller.select(villagerAt(positions, click))
+  }
+
   return (
     <canvas
       ref={canvasRef}
+      onClick={pick}
       className="island-canvas"
       role="img"
       aria-label="The floating island of Isla Nube, with six villagers going about their day"

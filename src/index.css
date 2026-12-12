@@ -232,6 +232,310 @@ input {
   margin-top: 1rem;
 }
 
+.web h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+
+.web svg {
+  width: 100%;
+  max-width: 22rem;
+  display: block;
+}
+
+.web .hit {
+  stroke: transparent;
+  stroke-width: 4;
+  cursor: pointer;
+}
+
+.web .bond {
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.web .edge:focus-visible {
+  outline: none;
+}
+
+.web .edge:focus-visible .bond,
+.web .edge[data-picked='true'] .bond {
+  stroke: var(--text-strong);
+}
+
+.web .tier-rivals .bond {
+  stroke: #e0566b;
+}
+
+.web .tier-tense .bond {
+  stroke: #e8975a;
+}
+
+.web .tier-neutral .bond {
+  stroke: #3a4668;
+}
+
+.web .tier-friends .bond {
+  stroke: var(--sky);
+}
+
+.web .tier-close .bond {
+  stroke: var(--accent);
+}
+
+.web .node text {
+  font-size: 4px;
+  fill: var(--text);
+}
+
+.web .pair h3 {
+  margin: 0.6rem 0 0;
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+
+.web .pair p {
+  margin: 0.2rem 0 0;
+}
+
+.inspector h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+
+.picker button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.picker button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  border: 1px solid #00000066;
+}
+
+.villager h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--text-strong);
+}
+
+.villager h4 {
+  margin: 0.9rem 0 0.25rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.villager p {
+  margin: 0.15rem 0;
+}
+
+.villager .where {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.villager .thought {
+  margin-top: 0.4rem;
+  font-style: italic;
+}
+
+.needs {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+}
+
+.needs div {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  align-items: center;
+}
+
+.needs dt {
+  font-size: 0.85rem;
+}
+
+.needs dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.needs meter,
+.progress-row progress {
+  flex: 1;
+  height: 0.7rem;
+}
+
+.progress-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.feelings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+.feelings span {
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.feelings .tier-friends span {
+  color: var(--sky);
+}
+
+.feelings .tier-close span {
+  color: var(--accent);
+}
+
+.feelings .tier-tense span,
+.feelings .tier-rivals span {
+  color: #e8975a;
+}
+
+.recent {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid #263150;
+}
+
+.tablist button {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.tablist button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.times h2,
+.history h2,
+.feed h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+
+.edition {
+  margin-bottom: 1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid #263150;
+}
+
+.edition .dateline {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.edition h3 {
+  margin: 0.2rem 0 0.4rem;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.1rem;
+  line-height: 1.25;
+  color: var(--text-strong);
+}
+
+.edition h3.quiet {
+  font-weight: normal;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.edition ul,
+.history ol,
+.feed ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.edition p.muted {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+}
+
+.history li {
+  display: grid;
+  gap: 0.1rem;
+  padding-left: 0.7rem;
+  border-left: 2px solid #263150;
+}
+
+.history li.first {
+  border-left-color: var(--accent);
+}
+
+.history li.first strong {
+  color: var(--accent);
+}
+
+.feed li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+.feed .dots {
+  display: flex;
+  flex-wrap: wrap;
+  width: 1.6rem;
+  gap: 0.1rem;
+  padding-top: 0.35rem;
+}
+
+.feed .dots .dot {
+  width: 0.6rem;
+  height: 0.6rem;
+}
+
 @media (max-width: 860px) {
   .app {
     height: auto;
