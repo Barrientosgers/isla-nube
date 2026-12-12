@@ -1,0 +1,352 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createWorld,
+  tickAtStartOfDay,
+  activePlan,
+  type LogEntry,
+  type VillagerId,
+  type WorldState,
+} from '../engine/index.ts'
+import { Coprocessor, type ChatClient } from './coprocessor.ts'
+import type { ChatResult, Health } from './ollama-client.ts'
+
+/** A fake model server: answers by looking at the system prompt's JSON keys. */
+function fakeClient(opts: { health?: Health; fail?: boolean; plan?: unknown } = {}) {
+  let concurrent = 0
+  let maxConcurrent = 0
+  let calls = 0
+  let health: Health = opts.health ?? { ok: true, models: ['llama3.2:3b'], hasModel: true }
+  let fail = opts.fail ?? false
+  const client: ChatClient = {
+    health: () => Promise.resolve(health),
+    chatJson: async (system): Promise<ChatResult> => {
+      calls++
+      concurrent++
+      maxConcurrent = Math.max(maxConcurrent, concurrent)
+      await Promise.resolve()
+      concurrent--
+      if (fail) return { ok: false, reason: 'Ollama took too long to answer', attempts: 1 }
+      if (system.includes('"focus"')) {
+        return {
+          ok: true,
+          attempts: 1,
+          value: (opts.plan as Record<string, unknown>) ?? {
+            focus: 'socialize',
+            target: 'Tavi',
+            why: 'Be kind.',
+          },
+        }
+      }
+      if (system.includes('"reflection"')) {
+        return { ok: true, attempts: 1, value: { reflection: 'A good day. I trust Bruno.' } }
+      }
+      return { ok: true, attempts: 1, value: { say: 'Hello there!', thought: 'Friendly.' } }
+    },
+  }
+  return {
+    client,
+    stats: () => ({ calls, maxConcurrent }),
+    setFail: (v: boolean) => (fail = v),
+    setHealth: (h: Health) => (health = h),
+  }
+}
+
+const at = (world: WorldState, day: number, hour: number) => {
+  world.tick = tickAtStartOfDay(day) + hour
+}
+
+const talk = (villager: VillagerId, to: VillagerId, tick: number): LogEntry => ({
+  tick,
+  type: 'action',
+  villager,
+  action: { type: 'talk', with: to },
+})
+
+async function readyCo(client: ChatClient, options = {}) {
+  const co = new Coprocessor(client, options)
+  await co.start()
+  return co
+}
+
+describe('start', () => {
+  it('becomes ready when the server and model are there', async () => {
+    const co = await readyCo(fakeClient().client)
+    expect(co.status().state).toBe('ready')
+    expect(co.status().message).toContain('Coco, Tavi and Mei')
+  })
+
+  it('says so when Ollama is not running, without throwing', async () => {
+    const f = fakeClient({ health: { ok: false, reason: 'Ollama is not running' } })
+    const co = await readyCo(f.client)
+    expect(co.status().state).toBe('down')
+    expect(co.status().message).toContain('using their rules')
+  })
+
+  it('says so when the model is not downloaded', async () => {
+    const f = fakeClient({ health: { ok: true, models: [], hasModel: false } })
+    const co = await readyCo(f.client)
+    expect(co.status().state).toBe('no-model')
+  })
+
+  it('does nothing while off', () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = new Coprocessor(f.client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    expect(f.stats().calls).toBe(0)
+    expect(co.status().state).toBe('off')
+  })
+})
+
+describe('morning plans', () => {
+  it('asks the three AI villagers, one call at a time, and applies answers at the next hour', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(f.stats()).toEqual({ calls: 3, maxConcurrent: 1 })
+    // Not applied yet: answers wait for the next hour boundary.
+    expect(activePlan(world, 'mei')).toBeNull()
+    at(world, 2, 9)
+    co.beforeHour(world)
+    expect(activePlan(world, 'mei')).toMatchObject({ focus: 'socialize', target: 'tavi' })
+    expect(activePlan(world, 'coco')).toMatchObject({ focus: 'socialize', target: 'tavi' })
+    // Tavi cannot plan to socialize with Tavi: the engine drops a self-target.
+    expect(activePlan(world, 'tavi')).toMatchObject({ focus: 'socialize', target: null })
+    expect(activePlan(world, 'bruno')).toBeNull()
+  })
+
+  it('asks only once per day per villager', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    for (const hour of [8, 9, 10, 11]) {
+      at(world, 2, hour)
+      co.beforeHour(world)
+      await co.idle()
+    }
+    expect(f.stats().calls).toBe(3)
+  })
+
+  it('does not plan at night', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 3)
+    co.beforeHour(world)
+    await co.idle()
+    expect(f.stats().calls).toBe(0)
+  })
+
+  it('drops a plan that arrives after the day changed', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    at(world, 3, 0)
+    co.beforeHour(world)
+    expect(activePlan(world, 'mei')).toBeNull()
+    expect(co.calls.filter((c) => c.kind === 'plan').every((c) => c.applied === false)).toBe(true)
+  })
+
+  it('refuses a focus that is not on the menu and leaves the world alone', async () => {
+    const world = createWorld(1)
+    const f = fakeClient({ plan: { focus: 'conquer the island', target: null, why: '' } })
+    const co = await readyCo(f.client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    const before = JSON.stringify({ v: world.villagers, r: world.relationships })
+    at(world, 2, 9)
+    co.beforeHour(world)
+    expect(activePlan(world, 'mei')).toBeNull()
+    expect(JSON.stringify({ v: world.villagers, r: world.relationships })).toBe(before)
+    expect(co.calls.some((c) => c.note.includes('menu'))).toBe(true)
+  })
+})
+
+describe('conversations and diaries', () => {
+  it('gives an AI villager words when they talk, and ignores everyone else', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 12)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick), talk('bruno', 'luma', world.tick)])
+    await co.idle()
+    expect(f.stats().calls).toBe(1)
+    at(world, 2, 13)
+    co.beforeHour(world)
+    const said = world.log.filter((e) => e.type === 'said')
+    expect(said).toHaveLength(1)
+    expect(said[0]).toMatchObject({ from: 'mei', to: 'tavi', text: 'Hello there!' })
+  })
+
+  it('skips a duplicate talk in the same hour', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 12)
+    co.afterHour(world, [talk('mei', 'tavi', 1), talk('mei', 'tavi', 1)])
+    await co.idle()
+    expect(f.stats().calls).toBe(1)
+  })
+
+  it('drops a spoken line that is far too late', async () => {
+    const world = createWorld(1)
+    const co = await readyCo(fakeClient().client)
+    at(world, 2, 8)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick)])
+    await co.idle()
+    at(world, 2, 20)
+    co.beforeHour(world)
+    expect(world.log.some((e) => e.type === 'said')).toBe(false)
+  })
+
+  it('writes a diary entry in the evening, once a day', async () => {
+    const world = createWorld(1)
+    const co = await readyCo(fakeClient().client, {
+      summarizeDay: () => ['Mei gave Tavi 2 food.'],
+    })
+    for (const hour of [21, 22]) {
+      at(world, 2, hour)
+      co.beforeHour(world)
+      await co.idle()
+    }
+    at(world, 2, 23)
+    co.beforeHour(world)
+    expect(world.minds.mei.memories).toHaveLength(1)
+    expect(world.minds.mei.memories[0].text).toContain('trust Bruno')
+    expect(world.minds.bruno.memories).toHaveLength(0)
+  })
+})
+
+describe('the daily cap', () => {
+  it('stops asking at the cap, says why, and starts fresh the next day', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client, { capPerDay: 2 })
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(f.stats().calls).toBe(2)
+    expect(co.status().callsToday).toBe(2)
+    expect(co.status().message).toContain('Daily AI limit')
+    at(world, 3, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(f.stats().calls).toBe(4)
+    expect(co.status().callsToday).toBe(2)
+  })
+
+  it('puts plans ahead of chatter when the line is long', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client, { maxQueue: 3 })
+    at(world, 2, 8)
+    co.beforeHour(world)
+    co.afterHour(world, [
+      talk('mei', 'tavi', 1),
+      talk('mei', 'bruno', 1),
+      talk('tavi', 'mei', 1),
+      talk('coco', 'mei', 1),
+    ])
+    await co.idle()
+    const started = co.calls.filter((c) => !c.note.startsWith('dropped'))
+    expect(started.map((c) => c.kind)).toEqual(['plan', 'plan', 'plan', 'talk'])
+    expect(co.calls.filter((c) => c.note === 'dropped: too many waiting')).toHaveLength(3)
+  })
+})
+
+describe('failures and fallback', () => {
+  it('goes down after repeated failures, with a friendly message, and the island carries on', async () => {
+    const world = createWorld(1)
+    const f = fakeClient({ fail: true })
+    const co = await readyCo(f.client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(co.status().state).toBe('down')
+    expect(co.status().message).toContain('using their rules')
+    expect(co.calls.every((c) => !c.ok)).toBe(true)
+  })
+
+  it('checks the server again after the wait and recovers', async () => {
+    const world = createWorld(1)
+    const f = fakeClient({ fail: true })
+    const co = await readyCo(f.client, { retryAfterHours: 4 })
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(co.status().state).toBe('down')
+    f.setFail(false)
+    at(world, 2, 10)
+    co.beforeHour(world)
+    expect(co.status().state).toBe('down')
+    at(world, 2, 13)
+    co.beforeHour(world)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(co.status().state).toBe('ready')
+  })
+
+  it('is not fazed by a client that throws', async () => {
+    const world = createWorld(1)
+    const client: ChatClient = {
+      health: () => Promise.resolve({ ok: true, models: ['llama3.2:3b'], hasModel: true }),
+      chatJson: () => Promise.reject(new Error('boom')),
+    }
+    const co = await readyCo(client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(co.status().state).toBe('down')
+  })
+
+  it('ignores answers that arrive after it was switched off', async () => {
+    const world = createWorld(1)
+    const co = await readyCo(fakeClient().client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    co.stop()
+    at(world, 2, 9)
+    co.beforeHour(world)
+    expect(activePlan(world, 'mei')).toBeNull()
+    expect(co.status().state).toBe('off')
+  })
+})
+
+describe('safety and logging', () => {
+  it('logs every call with its outcome', async () => {
+    const world = createWorld(1)
+    const co = await readyCo(fakeClient().client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    at(world, 2, 9)
+    co.beforeHour(world)
+    expect(co.calls).toHaveLength(3)
+    expect(co.calls[0]).toMatchObject({ kind: 'plan', ok: true, applied: true, attempts: 1 })
+  })
+
+  it('words and plans never change needs, inventory or feelings', async () => {
+    const world = createWorld(1)
+    const co = await readyCo(fakeClient().client)
+    const before = JSON.stringify({ v: world.villagers, r: world.relationships, s: world.places })
+    at(world, 2, 8)
+    const frozen = JSON.stringify({ v: world.villagers, r: world.relationships, s: world.places })
+    expect(frozen).toBe(before)
+    co.beforeHour(world)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick)])
+    await co.idle()
+    at(world, 2, 9)
+    co.beforeHour(world)
+    expect(JSON.stringify({ v: world.villagers, r: world.relationships, s: world.places })).toBe(
+      before,
+    )
+  })
+})
