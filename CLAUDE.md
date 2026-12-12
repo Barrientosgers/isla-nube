@@ -217,6 +217,24 @@ user has reviewed and approved the changes.
 - Time away: 1 real hour = 1 island day, capped at 28 island days per return, simulated with
   RuleBrain, then a "While you were away" recap. Autosave each island day, on tab hide and on
   page close; catch up after a tab has been hidden for more than 1 minute.
+- Owner and viewer modes (decided in Phase 3): the user is the only Creator and the only
+  undercover villager. Two builds from one codebase, chosen by a build flag:
+  - Owner mode runs locally (`npm run dev`): everything, including saves, god mode, the
+    undercover villager and Ollama. A local "view as visitor" toggle shows the island as a
+    stranger would see it.
+  - Viewer mode is the public GitHub Pages site: it only plays published replays (watch, pause,
+    scrub, speed, follow a villager). Owner features are left out of that build entirely. Hiding
+    a button is not security on a static site, so the capability is not shipped.
+  - Public replays never identify the player. "Export public replay" redacts before the file
+    leaves the user's computer: god actions and whispers are removed or shown as plain events,
+    and the undercover villager is written as an ordinary villager. Saves and full logs are
+    never committed. Git history is permanent, so redaction is built and tested before the
+    first public replay.
+  - Villagers may still talk about "the Creator" in public replays; nobody learns who it is.
+  - Until viewer mode exists, the live site still lets visitors run their own island in their
+    own browser.
+  - Viewer experience is a priority (relationship web, follow-a-villager camera, conversations
+    feed, Nube Times, timeline scrubbing, a short first-visit intro).
 
 ## Progress
 
@@ -224,7 +242,10 @@ user has reviewed and approved the changes.
 - Phase 3 (branch `phase-3-save-and-catch-up`):
   1. Done: save format, log compaction, KeyValueStore (MemoryStore + IndexedDbStore).
   2. Done: catch-up and recap (`src/sim/catch-up.ts`, `src/sim/recap.ts`).
-  3. Next: save manager (autosave), WelcomeBack dialog, App wiring, real-browser checks, PR #3.
+  3. Done: SaveManager, controller `load`/`onTick`, start-up (`src/sim/session.ts`), autosave
+     hook, WelcomeBack dialog. Checked by hand in Chrome: IndexedDB save and resume, recap,
+     damaged-save fallback, hidden-tab catch-up.
+  4. Next: full gate, push, PR #3.
 - Known gap: with RuleBrain, relationships only rise, so grudges never appear yet (Phase 4/5).
 
 ## Architecture rules
