@@ -13,6 +13,7 @@
 import {
   CAST,
   VILLAGER_IDS,
+  activePlan,
   clockAt,
   goalProgress,
   inventionsLeft,
@@ -28,6 +29,7 @@ import {
   type Inventory,
   type Needs,
   type PlaceId,
+  type Plan,
   type ResourceKind,
   type VillagerId,
   type WorldState,
@@ -93,6 +95,8 @@ export interface Observation {
   /** True if no festival happened recently (festivals are special). */
   festivalPossible: boolean
   inventionsLeft: number
+  /** Today's plan from the morning (AI villagers only), or null. */
+  plan: Plan | null
 }
 
 export function observe(world: WorldState, id: VillagerId): Observation {
@@ -146,5 +150,6 @@ export function observe(world: WorldState, id: VillagerId): Observation {
     events: world.activeEvents.map((e) => e.kind),
     festivalPossible: !recentFestival(world),
     inventionsLeft: inventionsLeft(world),
+    plan: activePlan(world, id),
   }
 }

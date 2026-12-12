@@ -3,13 +3,16 @@ import {
   DAYS_PER_YEAR,
   HOURS_PER_DAY,
   VILLAGER_IDS,
+  clockAt,
   createWorld,
   parseAction,
+  setPlan,
+  tickAtStartOfDay,
   type VillagerId,
   type WorldState,
 } from '../engine/index.ts'
 import { observe, type Brain } from './brain.ts'
-import { decideByRules, ruleBrain } from './rule-brain.ts'
+import { PLAN_BONUS, PLAN_TARGET_BONUS, decideByRules, ruleBrain } from './rule-brain.ts'
 import { allRuleBrains, fastForward, runHour, runHourSync } from './runner.ts'
 
 const YEAR = DAYS_PER_YEAR * HOURS_PER_DAY
@@ -129,5 +132,97 @@ describe('runner', () => {
     const loaded = JSON.parse(JSON.stringify(half)) as WorldState
     fastForward(loaded, 6 * HOURS_PER_DAY)
     expect(loaded).toStrictEqual(straight)
+  })
+})
+
+describe('plans', () => {
+  /** A week on RuleBrain where `id` makes the same plan every morning (or none). */
+  function week(id: VillagerId, plan: Record<string, unknown> | null) {
+    const w = createWorld(5)
+    const thoughts: string[] = []
+    for (let h = 0; h < 7 * HOURS_PER_DAY; h++) {
+      if (plan && clockAt(w.tick).hour === 6) setPlan(w, id, plan)
+      const { decisions } = runHourSync(w)
+      const d = decisions[id]
+      if (d) thoughts.push(d.thought)
+    }
+    return { world: w, t: tally(w)[id], thoughts }
+  }
+
+  it('give observe() the plan only on the day it was made', () => {
+    const w = createWorld(1)
+    expect(observe(w, 'mei').plan).toBeNull()
+    setPlan(w, 'mei', { focus: 'stone', why: 'We need stone.' })
+    expect(observe(w, 'mei').plan).toMatchObject({ focus: 'stone', day: 1 })
+    expect(observe(w, 'bruno').plan).toBeNull()
+    w.tick = tickAtStartOfDay(2) + 8
+    expect(observe(w, 'mei').plan).toBeNull()
+  })
+
+  it('make no difference once the day is over: an old plan decides like no plan', () => {
+    const planned = createWorld(3)
+    const plain = createWorld(3)
+    setPlan(planned, 'mei', { focus: 'stone' })
+    planned.tick = plain.tick = tickAtStartOfDay(2) + 9
+    expect(decideByRules(observe(planned, 'mei'))).toEqual(decideByRules(observe(plain, 'mei')))
+  })
+
+  it('nudge a free hour: a farmer with a stone plan mines far more than usual', () => {
+    const usual = week('mei', null).t.mine ?? 0
+    const planned = week('mei', { focus: 'stone', why: 'We need stone.' }).t.mine ?? 0
+    expect(planned).toBeGreaterThan(usual + 5)
+  })
+
+  it('make the villager talk more with the person named in a social plan', () => {
+    const talksWith = (w: WorldState, from: VillagerId, to: VillagerId) =>
+      w.log.filter(
+        (e) =>
+          e.type === 'action' &&
+          e.villager === from &&
+          e.action.type === 'talk' &&
+          e.action.with === to,
+      ).length
+    const usual = talksWith(week('mei', null).world, 'mei', 'tavi')
+    const planned = talksWith(
+      week('mei', { focus: 'socialize', target: 'tavi', why: 'Tavi seems lonely.' }).world,
+      'mei',
+      'tavi',
+    )
+    expect(planned).toBeGreaterThan(usual)
+  })
+
+  it('put the reason into the thought when a decision follows the plan', () => {
+    const { thoughts } = week('mei', { focus: 'stone', why: 'We need stone.' })
+    expect(thoughts.some((t) => t.endsWith('We need stone.'))).toBe(true)
+    expect(thoughts.some((t) => !t.endsWith('We need stone.'))).toBe(true)
+  })
+
+  it('never beat survival: a starving villager with a plan still eats', () => {
+    const w = createWorld(2)
+    w.tick = tickAtStartOfDay(1) + 10
+    w.villagers.bruno.needs.food = 8
+    w.villagers.bruno.inventory.food = 3
+    setPlan(w, 'bruno', { focus: 'explore', why: 'Adventure!' })
+    expect(decideByRules(observe(w, 'bruno')).action.type).toBe('eat')
+  })
+
+  it('stay a nudge: the bonuses are smaller than the scores of urgent needs', () => {
+    expect(PLAN_BONUS).toBeLessThan(0.5)
+    expect(PLAN_BONUS + PLAN_TARGET_BONUS).toBeLessThan(0.9)
+  })
+
+  it('keep a whole year on RuleBrain with daily plans survivable', () => {
+    const w = createWorld(42)
+    for (let h = 0; h < YEAR; h++) {
+      if (clockAt(w.tick).hour === 6) {
+        setPlan(w, 'coco', { focus: 'perform', why: 'A song for everyone.' })
+        setPlan(w, 'tavi', { focus: 'trade', target: 'mei' })
+        setPlan(w, 'mei', { focus: 'rest' })
+      }
+      runHourSync(w)
+    }
+    const collapses = w.log.filter((e) => e.type === 'collapsed').length
+    expect(collapses).toBeLessThanOrEqual(10)
+    expect(w.structures.filter((x) => x.kind === 'house' && x.complete).length).toBeGreaterThan(0)
   })
 })

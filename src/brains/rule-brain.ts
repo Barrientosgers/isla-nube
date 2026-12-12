@@ -17,6 +17,7 @@ import {
   VILLAGER_IDS,
   travelHours,
   type Action,
+  type Focus,
   type PlaceId,
   type ResourceKind,
   type Season,
@@ -27,7 +28,21 @@ interface Option {
   action: Action
   score: number
   thought: string
+  /** Which morning focus this option serves, if any (see PLAN_BONUS). */
+  focus?: Focus
 }
+
+/**
+ * How much a plan nudges RuleBrain. Survival options score about 0.9 and up, so
+ * a plan can change what a villager does with a free hour but never talks them
+ * out of eating, sleeping or getting warm.
+ */
+export const PLAN_BONUS = 0.3
+/** Extra bonus for talking or trading with the person named in the plan. */
+export const PLAN_TARGET_BONUS = 0.2
+
+/** The focus a resource belongs to: shells are earned to trade. */
+const focusOf = (r: ResourceKind): Focus => (r === 'shells' ? 'trade' : r)
 
 /** Stockpile levels the village aims for, by season (prudent villagers care more). */
 export const STOCK_TARGETS: Record<'food' | 'wood' | 'stone', Record<Season, number>> = {
@@ -97,10 +112,10 @@ export function decideByRules(obs: Observation): Decision {
   const evening = !clock.isNight && clock.hour >= sunset - EVENING
 
   const options: Option[] = [{ action: { type: 'idle' }, score: 0.05, thought: 'Nothing to do.' }]
-  const add = (action: Action, score: number, thought: string) =>
-    options.push({ action, score, thought })
-  const goTo = (place: PlaceId, score: number, thought: string) => {
-    if (place !== self.location) add({ type: 'move', to: place }, score, thought)
+  const add = (action: Action, score: number, thought: string, focus?: Focus) =>
+    options.push({ action, score, thought, focus })
+  const goTo = (place: PlaceId, score: number, thought: string, focus?: Focus) => {
+    if (place !== self.location) add({ type: 'move', to: place }, score, thought, focus)
   }
 
   // --- Survival -----------------------------------------------------------
@@ -162,6 +177,7 @@ export function decideByRules(obs: Observation): Decision {
       { type: 'trade', with: c.id, give: { food: 1 }, get: {} },
       0.95 * t.generous,
       `${CAST[c.id].name} looks hungry. Here, take this.`,
+      'trade',
     )
   }
   // Selling food for shells (Tavi's specialty).
@@ -172,6 +188,7 @@ export function decideByRules(obs: Observation): Decision {
         { type: 'trade', with: buyer.id, give: { food: 1 }, get: { shells: 2 } },
         0.75 * t.greedy,
         `${CAST[buyer.id].name} looks peckish. Fresh food, only two shells!`,
+        'trade',
       )
     }
   }
@@ -208,12 +225,13 @@ export function decideByRules(obs: Observation): Decision {
       const src = bestSource(obs, r)
       if (!src) continue
       const score = 0.25 + 0.45 * wants[r] + 0.15 * t.industrious + role[r]
-      if (src.place === self.location) add(src.action, score, `Collecting ${r}.`)
+      if (src.place === self.location) add(src.action, score, `Collecting ${r}.`, focusOf(r))
       else
         goTo(
           src.place,
           score * 0.85 - 0.03 * travelHours(self.location, src.place),
           `Going to ${PLACES[src.place].name} for ${r}.`,
+          focusOf(r),
         )
     }
 
@@ -223,19 +241,31 @@ export function decideByRules(obs: Observation): Decision {
       village.stockpile.wood + inv.wood >= wood && village.stockpile.stone + inv.stone >= stone
     if (village.houseInProgress) {
       const score = 0.6 + 0.3 * t.industrious + builder
-      if (atVillage) add({ type: 'build', kind: 'house' }, score, 'The house needs more work.')
-      else if (t.industrious > 0.7) goTo('village', score * 0.8, 'Back to work on the house.')
+      if (atVillage)
+        add({ type: 'build', kind: 'house' }, score, 'The house needs more work.', 'build')
+      else if (t.industrious > 0.7)
+        goTo('village', score * 0.8, 'Back to work on the house.', 'build')
     } else if (
       village.homeless > 0 &&
       canAfford(BUILD_COSTS.house.wood, BUILD_COSTS.house.stone) &&
       atVillage
     ) {
-      add({ type: 'build', kind: 'house' }, 0.8 + builder, 'We have enough to start a house!')
+      add(
+        { type: 'build', kind: 'house' },
+        0.8 + builder,
+        'We have enough to start a house!',
+        'build',
+      )
     }
     if (village.fire === 'building' && atVillage) {
-      add({ type: 'build', kind: 'fire' }, 0.9, 'Finishing the village fire.')
+      add({ type: 'build', kind: 'fire' }, 0.9, 'Finishing the village fire.', 'build')
     } else if (village.fire === 'none' && canAfford(5, 0) && atVillage) {
-      add({ type: 'build', kind: 'fire' }, 0.5 + 0.4 * t.prudent, 'A fire would keep us warm.')
+      add(
+        { type: 'build', kind: 'fire' },
+        0.5 + 0.4 * t.prudent,
+        'A fire would keep us warm.',
+        'build',
+      )
     }
 
     // Luma: the summit.
@@ -247,22 +277,27 @@ export function decideByRules(obs: Observation): Decision {
     ) {
       const score = 0.55 + 0.35 * t.curious
       if (self.location === 'pico-nube')
-        add({ type: 'explore' }, score + 0.1, 'Higher. I have to see it.')
-      else if (clock.hour < 13) goTo('pico-nube', score, 'Today I climb Pico Nube.')
+        add({ type: 'explore' }, score + 0.1, 'Higher. I have to see it.', 'explore')
+      else if (clock.hour < 13) goTo('pico-nube', score, 'Today I climb Pico Nube.', 'explore')
     } else if (t.curious > 0.4) {
-      add({ type: 'explore' }, 0.15 + 0.2 * t.curious, 'I wonder what is around here.')
+      add({ type: 'explore' }, 0.15 + 0.2 * t.curious, 'I wonder what is around here.', 'explore')
     }
 
     // Gizmo: inventing.
     if (cast.secretGoal.kind === 'change-island-life' && obs.inventionsLeft > 0) {
       const hasParts = inv.wood >= 1 && inv.stone >= 1
       if (hasParts && self.location === 'workshop') {
-        add({ type: 'invent' }, 0.6 + 0.4 * t.curious, 'One more adjustment...')
+        add({ type: 'invent' }, 0.6 + 0.4 * t.curious, 'One more adjustment...', 'invent')
       } else if (hasParts) {
-        goTo('workshop', 0.55, 'I have an idea! To the workshop.')
+        goTo('workshop', 0.55, 'I have an idea! To the workshop.', 'invent')
       } else if (atVillage && village.stockpile.wood > 10 && village.stockpile.stone > 5) {
         const r = inv.wood < 1 ? 'wood' : 'stone'
-        add({ type: 'take', resource: r, amount: 3 }, 0.5, `Borrowing some ${r} for my machine.`)
+        add(
+          { type: 'take', resource: r, amount: 3 },
+          0.5,
+          `Borrowing some ${r} for my machine.`,
+          'invent',
+        )
       }
     }
   }
@@ -276,25 +311,60 @@ export function decideByRules(obs: Observation): Decision {
       { type: 'talk', with: target.id },
       0.2 + 0.35 * t.sociable,
       `Chatting with ${CAST[target.id].name}.`,
+      'socialize',
     )
   }
   if (cast.role === 'musician' && atVillage && obs.festivalPossible && awake.length >= 4) {
-    add({ type: 'perform' }, 1.2 * t.sociable, 'Everyone is here. Let the festival begin!')
+    add(
+      { type: 'perform' },
+      1.2 * t.sociable,
+      'Everyone is here. Let the festival begin!',
+      'perform',
+    )
   } else if (t.sociable > 0.7 && awake.length >= 1 && !clock.isNight) {
-    add({ type: 'perform' }, 0.3 * t.sociable, 'A little song for my friends.')
+    add({ type: 'perform' }, 0.3 * t.sociable, 'A little song for my friends.', 'perform')
   }
 
-  // Pick the best, with a pinch of personality noise.
+  // --- Today's plan (AI villagers): seek out the person it names, or take it easy ---
+  const plan = obs.plan
+  if (plan && !clock.isNight) {
+    const person = plan.target
+    if (person && (plan.focus === 'socialize' || plan.focus === 'trade')) {
+      const here = awake.some((c) => c.id === person)
+      const place = obs.whereabouts[person]
+      if (here && plan.focus === 'socialize') {
+        add(
+          { type: 'talk', with: person },
+          0.2 + 0.35 * t.sociable,
+          `Chatting with ${CAST[person].name}, as planned.`,
+          'socialize',
+        )
+      } else if (!here && place !== 'traveling') {
+        goTo(place, 0.4, `Going to find ${CAST[person].name}.`, plan.focus)
+      }
+    }
+    if (plan.focus === 'rest' && n.energy < 85 && !storm) {
+      add({ type: 'sleep' }, 0.3, 'A quiet day. I will rest.', 'rest')
+    }
+  }
+
+  // Pick the best, with a pinch of personality noise and the plan's nudge.
+  const bonusOf = (o: Option): number => {
+    if (!plan || o.focus !== plan.focus) return 0
+    const who = o.action.type === 'talk' || o.action.type === 'trade' ? o.action.with : null
+    return PLAN_BONUS + (plan.target !== null && who === plan.target ? PLAN_TARGET_BONUS : 0)
+  }
   let best = options[0]
   let bestScore = -Infinity
   options.forEach((o, i) => {
-    const s = o.score + noise(obs, i)
+    const s = o.score + bonusOf(o) + noise(obs, i)
     if (s > bestScore) {
       best = o
       bestScore = s
     }
   })
-  return { action: best.action, thought: best.thought }
+  const followed = plan !== null && plan.why !== '' && bonusOf(best) > 0
+  return { action: best.action, thought: followed ? `${best.thought} ${plan.why}` : best.thought }
 }
 
 export const ruleBrain: SyncBrain = { kind: 'rule', decide: decideByRules }
