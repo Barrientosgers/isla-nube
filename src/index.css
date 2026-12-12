@@ -432,6 +432,110 @@ input {
   font-size: 0.9rem;
 }
 
+.tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid #263150;
+}
+
+.tablist button {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.tablist button[aria-selected='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.times h2,
+.history h2,
+.feed h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+
+.edition {
+  margin-bottom: 1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid #263150;
+}
+
+.edition .dateline {
+  margin: 0;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.edition h3 {
+  margin: 0.2rem 0 0.4rem;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.1rem;
+  line-height: 1.25;
+  color: var(--text-strong);
+}
+
+.edition h3.quiet {
+  font-weight: normal;
+  font-style: italic;
+  color: var(--muted);
+}
+
+.edition ul,
+.history ol,
+.feed ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.edition p.muted {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+}
+
+.history li {
+  display: grid;
+  gap: 0.1rem;
+  padding-left: 0.7rem;
+  border-left: 2px solid #263150;
+}
+
+.history li.first {
+  border-left-color: var(--accent);
+}
+
+.history li.first strong {
+  color: var(--accent);
+}
+
+.feed li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+
+.feed .dots {
+  display: flex;
+  flex-wrap: wrap;
+  width: 1.6rem;
+  gap: 0.1rem;
+  padding-top: 0.35rem;
+}
+
+.feed .dots .dot {
+  width: 0.6rem;
+  height: 0.6rem;
+}
+
 @media (max-width: 860px) {
   .app {
     height: auto;

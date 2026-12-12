@@ -1,0 +1,46 @@
+import { clockAt, type LogEntry } from '../engine/index.ts'
+import { VILLAGER_LOOKS } from '../render/palette.ts'
+import { buildFeed } from '../sim/conversations.ts'
+
+/** Who is spending time with whom, newest first. */
+export function Conversations({ log }: { log: LogEntry[] }) {
+  const feed = buildFeed(log)
+
+  return (
+    <section className="feed" aria-labelledby="feed-title">
+      <h2 id="feed-title">Conversations</h2>
+      {feed.length === 0 ? (
+        <p className="muted">Nobody has talked yet.</p>
+      ) : (
+        <ol>
+          {feed.map((item) => {
+            const c = clockAt(item.tick)
+            return (
+              <li key={item.id}>
+                <span className="dots" aria-hidden>
+                  {item.people.slice(0, 4).map((id) => (
+                    <span
+                      key={id}
+                      className="dot"
+                      style={{ background: VILLAGER_LOOKS[id].body }}
+                    />
+                  ))}
+                </span>
+                <span>
+                  <span className="when">
+                    Day {c.day}, {String(c.hour).padStart(2, '0')}:00
+                  </span>
+                  {item.text}
+                </span>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      <p className="muted">
+        Villagers do not have words yet, so these lines are summaries. Real conversations arrive
+        with AI villagers.
+      </p>
+    </section>
+  )
+}
