@@ -209,6 +209,44 @@ user has reviewed and approved the changes.
   https://barrientosgers.github.io/isla-nube/. The public site runs RuleBrain only (no AI, no keys).
 - `base: '/isla-nube/'` in `vite.config.ts` for GitHub Pages.
 - This CLAUDE.md is public in the repo; it must never contain secrets.
+- Saves (Phase 3): IndexedDB, keyed by seed, keeping the 5 most recently played islands; with
+  no `?seed` the last-played island opens. Versioned save format, checked on load; a damaged
+  save is moved to `backup:<seed>` and the island starts fresh. No new packages (MemoryStore in
+  tests, real Chrome check for IndexedDB).
+- Log compaction at save time: the last 7 island days in full, plus notable entries forever.
+- Time away: 1 real hour = 1 island day, capped at 28 island days per return, simulated with
+  RuleBrain, then a "While you were away" recap. Autosave each island day, on tab hide and on
+  page close; catch up after a tab has been hidden for more than 1 minute.
+- Owner and viewer modes (decided in Phase 3): the user is the only Creator and the only
+  undercover villager. Two builds from one codebase, chosen by a build flag:
+  - Owner mode runs locally (`npm run dev`): everything, including saves, god mode, the
+    undercover villager and Ollama. A local "view as visitor" toggle shows the island as a
+    stranger would see it.
+  - Viewer mode is the public GitHub Pages site: it only plays published replays (watch, pause,
+    scrub, speed, follow a villager). Owner features are left out of that build entirely. Hiding
+    a button is not security on a static site, so the capability is not shipped.
+  - Public replays never identify the player. "Export public replay" redacts before the file
+    leaves the user's computer: god actions and whispers are removed or shown as plain events,
+    and the undercover villager is written as an ordinary villager. Saves and full logs are
+    never committed. Git history is permanent, so redaction is built and tested before the
+    first public replay.
+  - Villagers may still talk about "the Creator" in public replays; nobody learns who it is.
+  - Until viewer mode exists, the live site still lets visitors run their own island in their
+    own browser.
+  - Viewer experience is a priority (relationship web, follow-a-villager camera, conversations
+    feed, Nube Times, timeline scrubbing, a short first-visit intro).
+
+## Progress
+
+- Phases 0-2: done and merged. Live site deployed on every push to `main`.
+- Phase 3 (branch `phase-3-save-and-catch-up`):
+  1. Done: save format, log compaction, KeyValueStore (MemoryStore + IndexedDbStore).
+  2. Done: catch-up and recap (`src/sim/catch-up.ts`, `src/sim/recap.ts`).
+  3. Done: SaveManager, controller `load`/`onTick`, start-up (`src/sim/session.ts`), autosave
+     hook, WelcomeBack dialog. Checked by hand in Chrome: IndexedDB save and resume, recap,
+     damaged-save fallback, hidden-tab catch-up.
+  4. Next: full gate, push, PR #3.
+- Known gap: with RuleBrain, relationships only rise, so grudges never appear yet (Phase 4/5).
 
 ## Architecture rules
 
@@ -231,6 +269,6 @@ src/
   sim/       browser simulation controller, happenings   (Phase 2)
   render/    canvas renderer, layout and palette math    (Phase 2)
   ui/        React components                            (Phase 2+)
-  storage/   IndexedDB saves                             (Phase 3)
+  storage/   save format, stores, IndexedDB              (Phase 3)
   replay/    replay export and playback                  (Phase 10)
 ```

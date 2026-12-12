@@ -8,8 +8,9 @@ and build an economy, laws and a culture. You can watch, play god, or join them 
 
 **Live:** https://barrientosgers.github.io/isla-nube/ (runs in your browser, free, no AI calls)
 
-**Status:** in development (Phase 2: the island on screen). A full README with a demo, the cast,
-architecture and findings is coming.
+**Status:** in development. Phases 0-2 are done (world engine, island on screen, live site).
+Phase 3 (saves and "While you were away" catch-up) is in progress. A full README with a demo,
+the cast, architecture and findings is coming.
 
 ## Free by design
 

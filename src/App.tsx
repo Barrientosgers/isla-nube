@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { SimulationController, randomSeed } from './sim/controller.ts'
+import type { CatchUpResult } from './sim/catch-up.ts'
+import { SimulationController } from './sim/controller.ts'
+import { openIsland } from './sim/session.ts'
 import { Controls } from './ui/Controls.tsx'
 import { IslandCanvas } from './ui/IslandCanvas.tsx'
 import { StatusBar } from './ui/StatusBar.tsx'
 import { Ticker } from './ui/Ticker.tsx'
+import { startUp, type StartUp } from './ui/start-up.ts'
+import { useAutosave } from './ui/useAutosave.ts'
 import { useSimulation } from './ui/useSimulation.ts'
-
-/** The island to show: `?seed=` from the URL, or a random one. */
-function initialSeed(): number {
-  const fromUrl = Number(new URLSearchParams(window.location.search).get('seed'))
-  return Number.isInteger(fromUrl) && fromUrl > 0 ? fromUrl : randomSeed()
-}
+import { WelcomeBack } from './ui/WelcomeBack.tsx'
 
 /** Put the seed in the address bar, so the island can be shared. */
 function showSeedInUrl(seed: number): void {
@@ -19,11 +18,42 @@ function showSeedInUrl(seed: number): void {
   window.history.replaceState(null, '', url)
 }
 
+/** Opens the saved island (reading IndexedDB is async), then shows it. */
 function App() {
-  const [controller] = useState(() => new SimulationController(initialSeed()))
+  const [started, setStarted] = useState<StartUp | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void startUp().then((result) => {
+      if (!cancelled) setStarted(result)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (!started) return <p className="loading">Waking up the island…</p>
+  return <Island started={started} />
+}
+
+function Island({ started }: { started: StartUp }) {
+  const { store, opened } = started
+  const [controller] = useState(() => {
+    const c = new SimulationController(started.seed)
+    c.load(opened.world, opened.speed)
+    return c
+  })
+  const [away, setAway] = useState<CatchUpResult | null>(opened.away)
+  const [notice, setNotice] = useState<string | null>(opened.notice)
   const snapshot = useSimulation(controller)
+  const saves = useAutosave(controller, store, setAway)
 
   useEffect(() => showSeedInUrl(snapshot.seed), [snapshot.seed])
+
+  // Hold the island still while the "While you were away" dialog is open.
+  useEffect(() => {
+    if (away) controller.setPaused(true)
+  }, [away, controller])
 
   // Development only: lets test scripts drive the island (never in the public build).
   // Set in an effect, not in useState, because StrictMode runs initializers twice.
@@ -31,7 +61,22 @@ function App() {
     if (import.meta.env.DEV) (window as unknown as { isla: SimulationController }).isla = controller
   }, [controller])
 
-  const newIsland = useCallback((seed: number) => controller.reset(seed), [controller])
+  /** Save this island, then open the one for `seed` (resuming it if it was played before). */
+  const newIsland = useCallback(
+    async (seed: number) => {
+      await saves.save()
+      const next = await openIsland(store, seed, Date.now())
+      controller.load(next.world, next.speed)
+      setAway(next.away)
+      setNotice(next.notice)
+    },
+    [controller, saves, store],
+  )
+
+  const closeAway = useCallback(() => {
+    setAway(null)
+    controller.setPaused(false)
+  }, [controller])
 
   return (
     <div className="app">
@@ -41,6 +86,14 @@ function App() {
       </main>
       <Controls controller={controller} snapshot={snapshot} onNewIsland={newIsland} />
       <aside className="side">
+        {notice && (
+          <p className="notice" role="status">
+            {notice}{' '}
+            <button type="button" onClick={() => setNotice(null)}>
+              Dismiss
+            </button>
+          </p>
+        )}
         <Ticker snapshot={snapshot} />
         <p className="about">
           Six AI villagers with no memories, no rules and no shared language. Right now they think
@@ -48,6 +101,7 @@ function App() {
           browser, for free.
         </p>
       </aside>
+      {away && <WelcomeBack away={away} onClose={closeAway} />}
     </div>
   )
 }

@@ -11,6 +11,7 @@ export const ENGINE_VERSION = '0.1.0'
 export const ISLAND_NAME = 'Isla Nube'
 
 export * from './cast.ts'
+export * from './compact.ts'
 export * from './log.ts'
 export * from './places.ts'
 export * from './resources.ts'

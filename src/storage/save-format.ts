@@ -1,0 +1,186 @@
+/**
+ * The save file: a versioned envelope around the world state.
+ *
+ * A save comes from outside the program (the browser's storage, which users,
+ * extensions or an older version of this app may have changed), so it is a
+ * trust boundary just like a brain's action: we check its shape before the
+ * engine ever sees it. `parseSave` never throws; it returns a reason instead.
+ *
+ * Versioning: `version` is bumped whenever this file's shape changes, and
+ * MIGRATIONS[n] upgrades a version-n save to n+1. Old saves are upgraded step by
+ * step; saves from a newer app are refused rather than guessed at.
+ */
+
+import {
+  compactLog,
+  PLACE_IDS,
+  RESOURCE_KINDS,
+  VILLAGER_IDS,
+  WORLD_VERSION,
+  type WorldState,
+} from '../engine/index.ts'
+
+export const SAVE_FORMAT = 'isla-nube-save'
+export const SAVE_VERSION = 1
+
+export interface SaveSettings {
+  /** Simulation speed when the island was saved (1 = one island hour per second). */
+  speed: number
+}
+
+export interface SaveFile {
+  format: typeof SAVE_FORMAT
+  version: number
+  /** Real time of the save, in ms since 1970 (used for the time-away catch-up). */
+  savedAt: number
+  settings: SaveSettings
+  world: WorldState
+}
+
+export type ParseResult = { ok: true; save: SaveFile } | { ok: false; reason: string }
+
+/** A save of `world` with its log compacted. Does not change `world`. */
+export function createSave(world: WorldState, settings: SaveSettings, now: number): SaveFile {
+  const copy = structuredClone({ ...world, log: compactLog(world) })
+  return {
+    format: SAVE_FORMAT,
+    version: SAVE_VERSION,
+    savedAt: now,
+    settings: { ...settings },
+    world: copy,
+  }
+}
+
+/** Upgrades from version n to n + 1. Empty until the format first changes. */
+const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<string, unknown>> = {}
+
+export function parseSave(input: unknown): ParseResult {
+  if (!isRecord(input) || input.format !== SAVE_FORMAT) return fail('not an Isla Nube save')
+  if (!isInt(input.version) || input.version < 1) return fail('missing save version')
+  if (input.version > SAVE_VERSION) return fail('saved by a newer version of Isla Nube')
+
+  let save: Record<string, unknown> = input
+  for (let v = input.version; v < SAVE_VERSION; v++) {
+    const migrate = MIGRATIONS[v]
+    if (!migrate) return fail(`no upgrade from save version ${v}`)
+    save = migrate(save)
+  }
+
+  if (!isFiniteNumber(save.savedAt)) return fail('missing save time')
+  if (!isRecord(save.settings) || !isFiniteNumber(save.settings.speed) || save.settings.speed <= 0)
+    return fail('bad settings')
+  const problem = worldProblem(save.world)
+  if (problem) return fail(`bad world: ${problem}`)
+  return { ok: true, save: save as unknown as SaveFile }
+}
+
+function fail(reason: string): ParseResult {
+  return { ok: false, reason }
+}
+
+/**
+ * What is wrong with a would-be world, or null if its shape is right.
+ * Checks the structure the engine relies on (ids, numbers, arrays), not
+ * every game rule: a structurally sound world can always be stepped.
+ */
+function worldProblem(world: unknown): string | null {
+  if (!isRecord(world)) return 'not an object'
+  if (world.version !== WORLD_VERSION) return `world version ${String(world.version)}`
+  if (!isU32(world.seed)) return 'seed'
+  if (!isInt(world.tick) || world.tick < 0) return 'tick'
+  if (!Array.isArray(world.rng) || world.rng.length !== 4 || !world.rng.every(isU32)) return 'rng'
+  if (!isInt(world.nextId) || world.nextId < 1) return 'nextId'
+  if (typeof world.fireLit !== 'boolean') return 'fireLit'
+  if (!isInventory(world.stockpile)) return 'stockpile'
+
+  if (!isRecord(world.villagers)) return 'villagers'
+  for (const id of VILLAGER_IDS) {
+    const v = world.villagers[id]
+    if (!isRecord(v) || v.id !== id) return `villager ${id}`
+    if (!isPlace(v.location)) return `${id} location`
+    if (
+      v.travel !== null &&
+      !(isRecord(v.travel) && isPlace(v.travel.to) && isInt(v.travel.hoursLeft))
+    )
+      return `${id} travel`
+    if (!isRecord(v.needs)) return `${id} needs`
+    for (const need of ['food', 'warmth', 'happiness', 'energy'])
+      if (!isFiniteNumber(v.needs[need])) return `${id} ${need}`
+    if (!isInventory(v.inventory)) return `${id} inventory`
+    if (!isInt(v.collapsedHours)) return `${id} collapsedHours`
+    if (v.homeId !== null && typeof v.homeId !== 'string') return `${id} homeId`
+    if (
+      !isRecord(v.stats) ||
+      !isFiniteNumber(v.stats.climbHours) ||
+      !isFiniteNumber(v.stats.bestAudience)
+    )
+      return `${id} stats`
+  }
+
+  if (!isRecord(world.places)) return 'places'
+  for (const id of PLACE_IDS) {
+    const p = world.places[id]
+    if (!isRecord(p) || !isRecord(p.stock)) return `place ${id}`
+    if (!Object.values(p.stock).every(isFiniteNumber)) return `place ${id} stock`
+  }
+
+  if (!isRecord(world.relationships)) return 'relationships'
+  for (const id of VILLAGER_IDS) {
+    const feelings = world.relationships[id]
+    if (!isRecord(feelings) || !Object.values(feelings).every(isFiniteNumber))
+      return `relationships of ${id}`
+  }
+
+  if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
+  if (!Array.isArray(world.activeEvents) || !world.activeEvents.every(isRecord)) return 'events'
+
+  const m = world.milestones
+  if (!isRecord(m)) return 'milestones'
+  for (const list of ['summitReachedBy', 'inventions', 'festivals'])
+    if (!Array.isArray(m[list])) return `milestones ${list}`
+  if (!isInt(m.inventionProgress) || !isInt(m.noHungerStreak) || typeof m.hungryToday !== 'boolean')
+    return 'milestones counters'
+
+  if (!Array.isArray(world.log)) return 'log'
+  for (const entry of world.log)
+    if (!isRecord(entry) || !isInt(entry.tick) || typeof entry.type !== 'string') return 'log entry'
+
+  return null
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function isInt(value: unknown): value is number {
+  return Number.isInteger(value)
+}
+
+function isU32(value: unknown): boolean {
+  return isInt(value) && (value as number) >= 0 && (value as number) <= 0xffffffff
+}
+
+function isPlace(value: unknown): boolean {
+  return (PLACE_IDS as readonly unknown[]).includes(value)
+}
+
+function isInventory(value: unknown): boolean {
+  return isRecord(value) && RESOURCE_KINDS.every((kind) => isFiniteNumber(value[kind]))
+}
+
+function isStructure(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    (value.kind === 'house' || value.kind === 'fire') &&
+    isPlace(value.place) &&
+    isFiniteNumber(value.progress) &&
+    typeof value.complete === 'boolean' &&
+    Array.isArray(value.builders) &&
+    Array.isArray(value.residents)
+  )
+}
