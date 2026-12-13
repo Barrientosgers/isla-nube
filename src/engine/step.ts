@@ -29,6 +29,7 @@ import { fadeFaith, offerPrayers, PRAYER_HOUR } from './miracles.ts'
 import { applyNeeds, checkCollapse, updateFire } from './needs.ts'
 import { checkProphecies } from './prophecies.ts'
 import { PLACES, PLACE_IDS } from './places.ts'
+import { fadeSuspicion } from './suspicion.ts'
 import { randInt } from './rng.ts'
 import { clockAt, type Season } from './time.ts'
 import { passVisitorHour, resolveVisitorAction } from './visitor.ts'
@@ -150,6 +151,7 @@ function startNewDay(world: WorldState, day: number, season: Season, randomEvent
   m.hungryToday = false
 
   fadeFaith(world)
+  fadeSuspicion(world)
   record(world, { type: 'day-started', day, season })
   if (randomEvents) rollDailyEvent(world, season)
 }

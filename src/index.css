@@ -600,6 +600,10 @@ input {
   width: 100%;
 }
 
+.doubts li {
+  grid-template-columns: 3.5rem 1fr auto;
+}
+
 .owner .side-of-trade {
   display: flex;
   gap: 0.5rem;

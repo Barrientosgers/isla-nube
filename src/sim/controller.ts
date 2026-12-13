@@ -308,9 +308,7 @@ export class SimulationController {
     // Another island may have been opened while the villager was thinking.
     if (this.world !== world) return false
     this.replying = null
-    if (this.actAsOwner((w) => answerVisitor(w, to, answer).ok)) {
-      this.thoughts[to] = { text: answer, atMs: this.elapsedMs, held: true }
-    }
+    this.actAsOwner((w) => answerVisitor(w, to, answer).ok)
     this.publish()
     return true
   }
@@ -405,6 +403,10 @@ export class SimulationController {
   private actAsOwner(act: (world: WorldState) => boolean): boolean {
     const before = this.world.log.length
     if (!act(this.world)) return false
+    // A villager who speaks up about the newcomer says it on the map too.
+    for (const e of this.world.log.slice(before))
+      if (e.type === 'visitor-answered')
+        this.thoughts[e.villager] = { text: e.text, atMs: this.elapsedMs, held: true }
     this.tellHappenings(this.world.log.slice(before))
     this.hoursPassed()
     return true

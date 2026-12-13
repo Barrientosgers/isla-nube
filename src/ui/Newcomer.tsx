@@ -8,6 +8,8 @@ import {
   VISITOR_LOOKS,
   MAX_VISITOR_SAID,
   visitorTalk,
+  VILLAGER_IDS,
+  doubtOf,
   clockAt,
   type PlaceId,
   type ResourceKind,
@@ -202,6 +204,33 @@ function Talk({ controller, here }: { controller: SimulationController; here: Vi
   )
 }
 
+const DOUBTS = { none: '', wondering: 'wondering', suspects: 'suspects you' }
+
+function Suspicion({ controller }: { controller: SimulationController }) {
+  const { world } = controller
+  const noticed = VILLAGER_IDS.filter((id) => (world.visitor?.suspicion[id] ?? 0) > 0)
+  if (noticed.length === 0) return null
+  return (
+    <>
+      <h4>Suspicion</h4>
+      <ul className="faith doubts">
+        {noticed.map((id) => {
+          const level = world.visitor?.suspicion[id] ?? 0
+          return (
+            <li key={id}>
+              <span>{CAST[id].name}</span>
+              <meter min={0} max={100} value={level} aria-label={`${CAST[id].name}'s suspicion`} />
+              <span className="muted">
+                {Math.round(level)} {DOUBTS[doubtOf(world, id)]}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
 /** Living undercover: the owner's own newcomer, and what they do next. */
 export function Newcomer({ controller }: { controller: SimulationController }) {
   const { choice, holding } = useSimulation(controller)
@@ -238,6 +267,7 @@ export function Newcomer({ controller }: { controller: SimulationController }) {
         {here.length ? `Here: ${here.map((id) => CAST[id].name).join(', ')}` : 'Nobody else here.'}
       </p>
       {result && <p role="status">{result}</p>}
+      <Suspicion controller={controller} />
       <p className="muted">Next hour: {choice ? actionLabel(choice) : 'you look after yourself'}</p>
 
       {!busy && (

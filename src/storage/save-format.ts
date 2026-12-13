@@ -266,7 +266,10 @@ function isVisitor(value: unknown): boolean {
     (travel === null || (isRecord(travel) && isPlace(travel.to) && isInt(travel.hoursLeft))) &&
     ['food', 'warmth', 'happiness', 'energy'].every((need) => isFiniteNumber(needs[need])) &&
     isInventory(value.inventory) &&
-    isInt(value.collapsedHours)
+    isInt(value.collapsedHours) &&
+    isRecord(value.suspicion) &&
+    Object.values(value.suspicion).every(isFiniteNumber) &&
+    (value.noticedTick === null || isInt(value.noticedTick))
   )
 }
 

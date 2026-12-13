@@ -43,6 +43,10 @@ export interface Visitor extends Pick<
   name: string
   look: VisitorLook
   arrivedTick: number
+  /** How much each villager suspects there is more to the newcomer, 0 to 100. */
+  suspicion: Partial<Record<VillagerId, number>>
+  /** When anyone last noticed something strange, or null if never. */
+  noticedTick: number | null
 }
 
 export type VisitorResult = { ok: true } | { ok: false; reason: string }
@@ -70,6 +74,8 @@ export function arriveVisitor(world: WorldState, rawName: unknown, look: unknown
     name: checked.name,
     look: look as VisitorLook,
     arrivedTick: world.tick,
+    suspicion: {},
+    noticedTick: null,
     location: 'shipwreck',
     travel: null,
     needs: { food: 60, warmth: 60, happiness: 50, energy: 70 },

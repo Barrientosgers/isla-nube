@@ -9,6 +9,7 @@ import {
   FIRM_FAITH,
   OBEY_FAITH,
   PRAY_FAITH,
+  doubtOf,
   type VillagerId,
   type WorldState,
 } from '../engine/index.ts'
@@ -40,6 +41,16 @@ function prayerStory(world: WorldState, id: VillagerId): string | null {
   return 'You are still waiting for an answer to your prayer.'
 }
 
+/** What they have come to suspect about the newcomer, for the model. */
+export function doubtView(world: WorldState, id: VillagerId): string | null {
+  const name = world.visitor?.name
+  const doubt = doubtOf(world, id)
+  if (!name || doubt === 'none') return null
+  return doubt === 'wondering'
+    ? `You have noticed that strange things happen when ${name} is near.`
+    : `You suspect ${name} has something to do with those strange happenings, and you may say so.`
+}
+
 /** Plain sentences for the model about where this villager stands. */
 export function creatorView(world: WorldState, id: VillagerId): string {
   return [VIEWS[stanceOf(world, id)], prayerStory(world, id)].filter(Boolean).join(' ')
@@ -66,6 +77,8 @@ const ABOUT_CREATOR = /\b(creator|god|miracles?|pray(er|ers|ing)?)\b/i
 
 /** A fixed answer, for when the model cannot give one. */
 export function ruleReply(world: WorldState, id: VillagerId, text: string): string {
+  if (ABOUT_CREATOR.test(text) && doubtOf(world, id) === 'suspects')
+    return 'You tell me. Strange things happen when you are near.'
   if (ABOUT_CREATOR.test(text)) return ON_CREATOR[stanceOf(world, id)]
   if (world.villagers[id].needs.food < 35) return 'I am too hungry to think. Any food to spare?'
   return SMALL_TALK[id] ?? `${CAST[id].name} nods politely.`

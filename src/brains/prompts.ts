@@ -39,7 +39,7 @@ import {
   type Whisper,
 } from '../engine/index.ts'
 import { observe, type Observation } from './brain.ts'
-import { creatorView } from './creator-talk.ts'
+import { creatorView, doubtView } from './creator-talk.ts'
 
 export interface Prompt {
   system: string
@@ -302,6 +302,7 @@ export function visitorPrompt(world: WorldState, id: VillagerId, text: string): 
     situation(world, obs),
     `${name}, a newcomer who washed ashore, is talking with you. You do not know them well.`,
     creatorView(world, id),
+    ...[doubtView(world, id)].filter((line) => line !== null),
     ...earlier,
     `${name} says: "${text}"`,
     'What do you say back?',
