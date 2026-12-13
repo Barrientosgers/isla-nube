@@ -12,6 +12,7 @@
 
 import {
   BUILD_COSTS,
+  GATHERING_HOUR,
   CAST,
   PLACES,
   VILLAGER_IDS,
@@ -215,7 +216,12 @@ export function decideByRules(obs: Observation): Decision {
               : 0
           : 0
       const fireMaterials = village.fire === 'none' && r === 'wood' ? 5 : 0
-      const target = STOCK_TARGETS[r][clock.season] + houseMaterials + fireMaterials
+      // Believers also save up for what they want to build for the Creator.
+      const sacred = obs.devotion.build
+      const sacredMaterials =
+        sacred && !obs.devotion.started && r !== 'food' ? BUILD_COSTS[sacred][r] : 0
+      const target =
+        STOCK_TARGETS[r][clock.season] + houseMaterials + fireMaterials + sacredMaterials
       return clamp01((target - village.stockpile[r] - inv[r]) / target)
     }
     const role: Record<ResourceKind, number> = {
@@ -266,6 +272,12 @@ export function decideByRules(obs: Observation): Decision {
         'We have enough to start a house!',
         'build',
       )
+    }
+    const holy = obs.devotion.build
+    if (holy && atVillage) {
+      const cost = BUILD_COSTS[holy]
+      if (obs.devotion.started || canAfford(cost.wood, cost.stone))
+        add({ type: 'build', kind: holy }, 0.75, `Building the ${holy}.`, 'build')
     }
     if (village.fire === 'building' && atVillage) {
       add({ type: 'build', kind: 'fire' }, 0.9, 'Finishing the village fire.', 'build')
@@ -356,6 +368,17 @@ export function decideByRules(obs: Observation): Decision {
     if (plan.focus === 'rest' && n.energy < 85 && !storm) {
       add({ type: 'sleep' }, 0.3, 'A quiet day. I will rest.', 'rest')
     }
+  }
+
+  // --- The gathering, for believers --------------------------------------
+  const gathering =
+    obs.devotion.gatheringDay &&
+    obs.devotion.believer &&
+    clock.hour >= GATHERING_HOUR - 3 &&
+    clock.hour < GATHERING_HOUR
+  if (gathering && !storm) {
+    if (!atVillage) goTo('village', 0.9, 'The others gather at the church tonight.')
+    else add({ type: 'idle' }, 0.7, 'Waiting for the gathering.')
   }
 
   // --- A commandment they obey ------------------------------------------

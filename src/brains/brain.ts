@@ -15,6 +15,9 @@ import {
   VILLAGER_IDS,
   activePlan,
   obeyedCommandment,
+  isBeliever,
+  isGatheringDay,
+  mayBuildSacred,
   type CommandKind,
   clockAt,
   goalProgress,
@@ -68,6 +71,15 @@ export interface Companion {
 export interface Observation {
   /** The Creator's commandment this villager is following, if any. */
   commandment: CommandKind | null
+  /** What faith moves this villager to do. All false on an untouched island. */
+  devotion: {
+    believer: boolean
+    /** The sacred building they may work on now, if any. */
+    build: 'shrine' | 'church' | null
+    /** That building has been started. */
+    started: boolean
+    gatheringDay: boolean
+  }
   seed: number
   clock: Clock
   self: {
@@ -101,6 +113,20 @@ export interface Observation {
   inventionsLeft: number
   /** Today's plan from the morning (AI villagers only), or null. */
   plan: Plan | null
+}
+
+function devotionOf(world: WorldState, id: VillagerId): Observation['devotion'] {
+  const open = (['shrine', 'church'] as const).find(
+    (kind) =>
+      !world.structures.some((s) => s.kind === kind && s.complete) &&
+      mayBuildSacred(world, id, kind),
+  )
+  return {
+    believer: isBeliever(world, id),
+    build: open ?? null,
+    started: open !== undefined && world.structures.some((s) => s.kind === open),
+    gatheringDay: isGatheringDay(world),
+  }
 }
 
 export function observe(world: WorldState, id: VillagerId): Observation {
@@ -156,5 +182,6 @@ export function observe(world: WorldState, id: VillagerId): Observation {
     inventionsLeft: inventionsLeft(world),
     plan: activePlan(world, id),
     commandment: obeyedCommandment(world, id),
+    devotion: devotionOf(world, id),
   }
 }

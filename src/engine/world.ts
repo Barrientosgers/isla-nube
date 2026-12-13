@@ -71,7 +71,7 @@ export interface Milestones {
   hungryToday: boolean
 }
 
-export type StructureKind = 'house' | 'fire'
+export type StructureKind = 'house' | 'fire' | 'shrine' | 'church'
 
 export interface Structure {
   id: string

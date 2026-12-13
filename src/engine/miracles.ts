@@ -64,6 +64,9 @@ const START_FAITH = 30
 /** Luma starts doubtful and is moved only half as much. */
 const SKEPTIC: VillagerId = 'luma'
 const SKEPTIC_START = 10
+export const SKEPTIC_MOST = 60
+/** From here up, faith grows half as fast. */
+export const FIRM_FAITH = 70
 /** The same miracle within this many days earns no more faith. */
 export const REPEAT_DAYS = 3
 /** After this many days without a miracle, faith fades by one a day. */
@@ -184,10 +187,16 @@ export function fadeFaith(world: WorldState): void {
   for (const id of VILLAGER_IDS) faith.levels[id] = clamp(faith.levels[id] - 1)
 }
 
-/** Move one villager's faith. The skeptic is moved half as much. */
+/**
+ * Move one villager's faith. The skeptic is moved half as much and is never
+ * fully convinced; past FIRM_FAITH everyone is harder to move further.
+ */
 export function feel(world: WorldState, id: VillagerId, change: number): void {
-  const felt = id === SKEPTIC ? change / 2 : change
-  world.faith.levels[id] = clamp(world.faith.levels[id] + felt)
+  const level = world.faith.levels[id]
+  let felt = id === SKEPTIC ? change / 2 : change
+  if (felt > 0 && level >= FIRM_FAITH) felt /= 2
+  const most = id === SKEPTIC ? SKEPTIC_MOST : 100
+  world.faith.levels[id] = clamp(level + felt, 0, most)
 }
 
 function answerPrayers(world: WorldState, kind: MiracleKind): void {

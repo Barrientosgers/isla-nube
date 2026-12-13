@@ -25,6 +25,8 @@ import {
   type WorldState,
   recallableMemories,
   freshPrayer,
+  isBeliever,
+  priest,
   activeCommandment,
   obeyedCommandment,
   COMMANDMENTS,
@@ -87,6 +89,9 @@ function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief'
     `You carry: ${inv.food} food, ${inv.wood} wood, ${inv.stone} stone, ${inv.shells} shells.`,
   )
   if (obs.events.length > 0) lines.push(`Happening on the island: ${obs.events.join(', ')}.`)
+  if (isBeliever(world, self.id)) lines.push('You believe in the unseen Creator.')
+  if (priest(world) === self.id)
+    lines.push("You are the priest of the island's church, and speak of the Creator.")
   const order = activeCommandment(world)
   if (order) {
     const heeds = obeyedCommandment(world, self.id) ? 'You mean to obey.' : 'You will not obey.'
@@ -171,6 +176,9 @@ export function conversationPrompt(
       ? ` They carry ${other.inventory.food} food and look ${other.food < 35 ? 'hungry' : 'well'}.`
       : '') +
     occasionLine(occasion, name(to)) +
+    (occasion.kind === 'performance' && isBeliever(world, from)
+      ? ' You may thank the Creator in your song.'
+      : '') +
     `\nWhat do you say to ${name(to)}?`
   return { system, user }
 }

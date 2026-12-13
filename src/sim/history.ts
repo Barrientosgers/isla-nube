@@ -47,9 +47,13 @@ const name = (id: VillagerId) => CAST[id].name
 function ruleOf(entry: LogEntry): Rule | null {
   switch (entry.type) {
     case 'structure-completed':
-      return entry.kind === 'house'
-        ? { key: 'house', first: 'First house', again: 'Another house' }
-        : { key: 'fire', first: 'The village fire is lit' }
+      if (entry.kind === 'house')
+        return { key: 'house', first: 'First house', again: 'Another house' }
+      if (entry.kind === 'fire') return { key: 'fire', first: 'The village fire is lit' }
+      return {
+        key: entry.kind,
+        first: entry.kind === 'shrine' ? 'The first shrine' : 'The first church',
+      }
     case 'summit-reached':
       return {
         key: 'summit',

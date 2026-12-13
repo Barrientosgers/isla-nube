@@ -10,6 +10,7 @@
 
 import {
   CAST,
+  priest,
   MAX_WHISPERS,
   PLACES,
   RESOURCE_KINDS,
@@ -100,7 +101,7 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
         case 'mine':
           return 'Mines stone'
         case 'build':
-          return a.kind === 'house' ? 'Works on a house' : 'Works on the village fire'
+          return `Works on ${{ house: 'a house', fire: 'the village fire', shrine: 'the shrine', church: 'the church' }[a.kind]}`
         case 'eat':
           return 'Eats'
         case 'sleep':
@@ -121,6 +122,9 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
           return null
       }
     }
+    case 'gathering':
+      if (!entry.attendees.includes(id)) return null
+      return entry.leader === id ? 'Leads the gathering at the church' : 'Gathers at the church'
     case 'prayed':
     case 'prayer-answered':
     case 'prayer-unanswered': {
@@ -280,7 +284,7 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     id,
     name: cast.name,
     species: cast.species,
-    role: cast.role,
+    role: priest(world) === id ? `${cast.role} and priest` : cast.role,
     personality: cast.personality,
     quirks: [...cast.quirks],
     goal: { description: cast.secretGoal.description, progress: goalProgress(world, id) },

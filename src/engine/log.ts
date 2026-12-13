@@ -71,6 +71,7 @@ export type LogEvent =
   | { type: 'prophecy-fulfilled'; prophecy: ProphecyKind }
   | { type: 'prophecy-broken'; prophecy: ProphecyKind }
   | { type: 'commanded'; command: CommandKind; obey: VillagerId[] }
+  | { type: 'gathering'; attendees: VillagerId[]; leader: VillagerId | null }
   | { type: 'whispered'; to: VillagerId; text: string }
   | {
       type: 'whisper-decided'

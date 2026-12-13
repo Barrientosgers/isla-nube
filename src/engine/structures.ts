@@ -21,6 +21,8 @@ export interface BuildCost {
 export const BUILD_COSTS: Record<StructureKind, BuildCost> = {
   house: { wood: 30, stone: 15, hours: 48 },
   fire: { wood: 5, stone: 0, hours: 2 },
+  shrine: { wood: 8, stone: 5, hours: 6 },
+  church: { wood: 30, stone: 25, hours: 40 },
 }
 
 export const HOUSE_CAPACITY = 2
@@ -62,11 +64,16 @@ export function completeStructure(world: WorldState, structure: Structure): void
       v.needs.happiness = clamp(v.needs.happiness + NEW_HOME_JOY)
     }
   }
-  record(world, {
-    type: 'structure-completed',
-    structure: structure.id,
-    kind: structure.kind,
-    builders: [...structure.builders],
-    residents: [...structure.residents],
-  })
+  record(
+    world,
+    {
+      type: 'structure-completed',
+      structure: structure.id,
+      kind: structure.kind,
+      builders: [...structure.builders],
+      residents: [...structure.residents],
+    },
+    // A shrine or church exists only because of the Creator.
+    structure.kind === 'shrine' || structure.kind === 'church',
+  )
 }

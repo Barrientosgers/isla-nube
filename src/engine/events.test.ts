@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { EVENTS, GLOWING_STONE_BONUS, isEventActive, triggerEvent } from './events.ts'
 import { PLACES } from './places.ts'
 import { step } from './step.ts'
-import { CALM, runHours, setTime, testWorld } from './test-utils.ts'
+import { act, CALM, runHours, setTime, testWorld } from './test-utils.ts'
 import { createWorld } from './world.ts'
 import {
   fadeFaith,
+  feel,
+  SKEPTIC_MOST,
   offerPrayers,
   performMiracle,
   PRAYER_DAYS,
@@ -15,6 +17,15 @@ import {
   SILENCE_DAYS,
 } from './miracles.ts'
 import { VILLAGER_IDS } from './cast.ts'
+import { BUILD_COSTS } from './structures.ts'
+import {
+  CHURCH_BELIEVERS,
+  GATHERING_EVERY_DAYS,
+  GATHERING_HOUR,
+  hasBuilt,
+  holdGathering,
+  priest,
+} from './worship.ts'
 import { checkProphecies, PROPHECIES, prophesy } from './prophecies.ts'
 
 describe('random events', () => {
@@ -282,5 +293,78 @@ describe('prophecies', () => {
     prophesy(world, 'stranger')
     runHours(world, PROPHECIES.stranger.days * 24)
     expect(world.faith.prophecies[0]?.state).toBe('broken')
+  })
+})
+
+describe('worship', () => {
+  const faithful = (count = 6) => {
+    const world = testWorld()
+    world.faith.lastActTick = world.tick
+    for (const id of VILLAGER_IDS.slice(0, count)) world.faith.levels[id] = 60
+    world.stockpile.wood = 100
+    world.stockpile.stone = 100
+    return world
+  }
+  const build = (world: ReturnType<typeof testWorld>, kind: 'shrine' | 'church', hours: number) => {
+    for (let i = 0; i < hours; i++) act(world, 'bruno', { type: 'build', kind })
+  }
+
+  it('lets a believer build a shrine, and nobody on an untouched island', () => {
+    const untouched = testWorld()
+    untouched.faith.levels.bruno = 90
+    untouched.stockpile.wood = 100
+    untouched.stockpile.stone = 100
+    build(untouched, 'shrine', 1)
+    expect(untouched.structures).toStrictEqual([])
+
+    const world = faithful()
+    build(world, 'shrine', BUILD_COSTS.shrine.hours)
+    expect(hasBuilt(world, 'shrine')).toBe(true)
+    expect(world.stockpile.wood).toBe(100 - BUILD_COSTS.shrine.wood)
+    expect(world.log.find((e) => e.type === 'structure-completed')).toMatchObject({ owner: true })
+  })
+
+  it('needs a shrine and enough believers before a church, and only one of each', () => {
+    const few = faithful(2)
+    build(few, 'shrine', BUILD_COSTS.shrine.hours)
+    build(few, 'church', 1)
+    expect(few.structures).toHaveLength(1)
+
+    const world = faithful(CHURCH_BELIEVERS)
+    build(world, 'church', 1)
+    expect(world.structures).toStrictEqual([])
+    build(world, 'shrine', BUILD_COSTS.shrine.hours + 1)
+    build(world, 'church', 1)
+    expect(world.structures.map((s) => s.kind)).toStrictEqual(['shrine', 'church'])
+  })
+
+  it('gathers believers in the Village, with Coco as priest, and only on its days', () => {
+    const world = faithful()
+    build(world, 'shrine', BUILD_COSTS.shrine.hours)
+    world.structures.push({ ...world.structures[0]!, id: 'c', kind: 'church' })
+    expect(priest(world)).toBe('coco')
+
+    setTime(world, GATHERING_EVERY_DAYS, GATHERING_HOUR)
+    holdGathering(world)
+    expect(world.log.at(-1)).toMatchObject({ type: 'gathering', leader: 'coco', owner: true })
+    expect(world.faith.levels.mei).toBe(62)
+
+    const length = world.log.length
+    setTime(world, GATHERING_EVERY_DAYS + 1, GATHERING_HOUR)
+    holdGathering(world)
+    expect(world.log).toHaveLength(length)
+  })
+})
+
+describe('the limits of faith', () => {
+  it('grows half as fast once firm, and never fully wins the skeptic', () => {
+    const world = createWorld(1)
+    world.faith.levels.mei = 70
+    for (let i = 0; i < 50; i++) feel(world, 'luma', 10)
+    feel(world, 'mei', 10)
+    expect(world.faith.levels.mei).toBe(75)
+    expect(world.faith.levels.luma).toBe(SKEPTIC_MOST)
+    feel(world, 'mei', -10)
+    expect(world.faith.levels.mei).toBe(65)
   })
 })

@@ -12,6 +12,7 @@
  */
 
 import {
+  BUILD_COSTS,
   COMMAND_KINDS,
   compactLog,
   diaryDay,
@@ -233,7 +234,8 @@ function isStructure(value: unknown): boolean {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
-    (value.kind === 'house' || value.kind === 'fire') &&
+    typeof value.kind === 'string' &&
+    Object.hasOwn(BUILD_COSTS, value.kind) &&
     isPlace(value.place) &&
     isFiniteNumber(value.progress) &&
     typeof value.complete === 'boolean' &&

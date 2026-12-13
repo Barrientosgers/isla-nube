@@ -32,6 +32,7 @@ import { PLACES, PLACE_IDS } from './places.ts'
 import { randInt } from './rng.ts'
 import { clockAt, type Season } from './time.ts'
 import { isAvailable, type WorldState } from './world.ts'
+import { GATHERING_HOUR, holdGathering } from './worship.ts'
 
 /** One proposed action per villager. Values are untrusted and get parsed. */
 export type ActionMap = Partial<Record<VillagerId, unknown>>
@@ -90,6 +91,7 @@ export function step(
   world.tick += 1
   expireEvents(world)
   const next = clockAt(world.tick)
+  if (next.hour === GATHERING_HOUR) holdGathering(world)
   if (next.hour === PRAYER_HOUR) offerPrayers(world)
   if (next.hour === 0) startNewDay(world, next.day, next.season, options.randomEvents ?? true)
 
