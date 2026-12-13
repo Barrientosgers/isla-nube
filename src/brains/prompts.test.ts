@@ -7,6 +7,9 @@ import {
   createWorld,
   setPlan,
   recordSaid,
+  sendWhisper,
+  pendingWhisper,
+  resolveWhisper,
 } from '../engine/index.ts'
 import {
   PROMPT_BUDGET_TOKENS,
@@ -17,6 +20,8 @@ import {
   planPrompt,
   promptTokens,
   reflectionPrompt,
+  whisperPrompt,
+  parseWhisper,
 } from './prompts.ts'
 
 describe('prompt builders', () => {
@@ -155,5 +160,40 @@ describe('parsers feed the engine validators', () => {
       true,
     )
     expect(addReflection(world, 'mei', parseReflection({ other: 1 })).ok).toBe(false)
+  })
+})
+
+describe('whisper prompts', () => {
+  const setUp = () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'Bruno hides shells.')
+    return world
+  }
+
+  it('asks what to do with it, within budget', () => {
+    const world = setUp()
+    const prompt = whisperPrompt(world, 'tavi', pendingWhisper(world, 'tavi')!)
+    expect(prompt.system).toContain('"believe"')
+    expect(prompt.user).toContain('Bruno hides shells.')
+    expect(promptTokens(prompt)).toBeLessThan(PROMPT_BUDGET_TOKENS)
+  })
+
+  it('carries a decided whisper into later words and the diary, until it fades', () => {
+    const world = setUp()
+    resolveWhisper(world, 'tavi', { believe: true })
+    expect(conversationPrompt(world, 'tavi', 'mei').user).toContain('You believe it.')
+    expect(reflectionPrompt(world, 'tavi', []).user).toContain('Bruno hides shells.')
+    world.tick += 10 * 24
+    expect(conversationPrompt(world, 'tavi', 'mei').user).not.toContain('Bruno hides shells.')
+  })
+
+  it('only lets a whisper turn a villager against someone it names', () => {
+    expect(parseWhisper({ believe: 'No', about: 'Mei' }, 'tavi', 'Bruno hides.')).toMatchObject({
+      believe: false,
+      about: null,
+    })
+    expect(parseWhisper({ believe: true, about: 'BRUNO' }, 'tavi', 'Bruno hides.')).toMatchObject({
+      about: 'bruno',
+    })
   })
 })

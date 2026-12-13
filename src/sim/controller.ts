@@ -10,6 +10,7 @@
  * in the controls changes, never 60 times a second.
  */
 
+import { decideWhispersByRule } from '../brains/rule-brain.ts'
 import { allRuleBrains, runHourSync, type BrainMap } from '../brains/runner.ts'
 import type { SyncBrain } from '../brains/brain.ts'
 import {
@@ -65,6 +66,8 @@ export interface Happening {
 export interface MindsHook {
   beforeHour(world: WorldState): void
   afterHour(world: WorldState, entries: readonly LogEntry[]): void
+  /** Whether it will decide about this villager's waiting whisper. */
+  handlesWhisper(id: VillagerId, world: WorldState): boolean
   /** The island changed: drop anything that belonged to the old one. */
   forget(): void
 }
@@ -244,6 +247,7 @@ export class SimulationController {
     this.previous = this.positions()
     // Answers that arrived since the last hour are applied now, before anyone decides.
     this.minds?.beforeHour(this.world)
+    decideWhispersByRule(this.world, (id) => this.minds?.handlesWhisper(id, this.world) ?? false)
     const { decisions, entries } = runHourSync(this.world, this.brains)
     this.minds?.afterHour(this.world, entries)
     for (const id of VILLAGER_IDS) {

@@ -87,6 +87,8 @@ export const MAX_WHISPERS = 5
 export const MAX_WHISPER = 160
 /** The most one believed whisper can lower how much someone is liked. */
 export const MAX_WHISPER_DROP = 15
+/** How much a believed whisper lowers liking, when a mind does not say otherwise. */
+export const WHISPER_DROP = 10
 /** How long a whisper stays on a villager's mind, marking what they say and write. */
 export const WHISPER_TRACE_DAYS = 3
 /** A diary written before this hour is about the day before. */
@@ -270,7 +272,16 @@ export function resolveWhisper(world: WorldState, id: VillagerId, raw: unknown):
 
   whisper.stance = believed ? 'believed' : 'doubted'
   if (about) adjustRelationship(world, id, about, -drop)
-  if (tell) addWhisper(world, tell, whisper.text, id)
   record(world, { type: 'whisper-decided', villager: id, believed, told: tell, about, drop }, true)
+  if (tell) {
+    addWhisper(world, tell, whisper.text, id)
+    // Passing it on is something said aloud, so it shows in the conversations.
+    recordSaid(world, id, tell, `Have you heard? ${whisper.text}`)
+  }
   return { ok: true }
+}
+
+/** The villagers a text mentions by name, leaving out `self`. */
+export function namedIn(text: string, self: VillagerId): VillagerId[] {
+  return VILLAGER_IDS.filter((id) => id !== self && new RegExp(`\\b${id}\\b`, 'i').test(text))
 }

@@ -3,6 +3,8 @@ import {
   createWorld,
   tickAtStartOfDay,
   activePlan,
+  sendWhisper,
+  pendingWhisper,
   type LogEntry,
   type VillagerId,
   type WorldState,
@@ -35,6 +37,9 @@ function fakeClient(opts: { health?: Health; fail?: boolean; plan?: unknown } = 
       await Promise.resolve()
       concurrent--
       if (fail) return { ok: false, reason: 'Ollama took too long to answer', attempts: 1 }
+      if (system.includes('"believe"')) {
+        return { ok: true, attempts: 1, value: { believe: 'yes', tell: 'Mei', about: 'Bruno' } }
+      }
       if (system.includes('"focus"')) {
         return {
           ok: true,
@@ -611,5 +616,51 @@ describe('safety and logging', () => {
     expect(JSON.stringify({ v: world.villagers, r: world.relationships, s: world.places })).toBe(
       before,
     )
+  })
+})
+
+describe('whispers', () => {
+  const morning = () => {
+    const world = createWorld(1)
+    at(world, 1, 8)
+    sendWhisper(world, 'tavi', 'Bruno hides shells.')
+    return world
+  }
+
+  it('asks the model first, then applies its decision the next hour', async () => {
+    const fake = fakeClient()
+    const co = await readyCo(fake.client)
+    const world = morning()
+    co.beforeHour(world)
+    expect(co.handlesWhisper('tavi', world)).toBe(true)
+    await co.idle()
+    expect(co.calls[0]?.kind).toBe('whisper')
+    at(world, 1, 9)
+    co.beforeHour(world)
+    expect(world.minds.tavi.whispers[0]?.stance).toBe('believed')
+    expect(world.relationships.tavi.bruno).toBeLessThan(0)
+    expect(pendingWhisper(world, 'mei')).toMatchObject({ from: 'tavi' })
+    expect(world.log.some((e) => e.type === 'said' && e.to === 'mei' && e.owner)).toBe(true)
+  })
+
+  it('leaves it to the rules when the model fails, is off or is over the cap', async () => {
+    const off = new Coprocessor(fakeClient().client)
+    expect(off.handlesWhisper('tavi', morning())).toBe(false)
+
+    for (const options of [{ capPerDay: 0 }, {}]) {
+      const co = await readyCo(fakeClient({ fail: true }).client, options)
+      const world = morning()
+      co.beforeHour(world)
+      await co.idle()
+      expect(co.handlesWhisper('tavi', world)).toBe(false)
+    }
+  })
+
+  it('does not handle villagers who think with rules', async () => {
+    const co = await readyCo(fakeClient().client)
+    const world = createWorld(1)
+    sendWhisper(world, 'luma', 'The summit is calling.')
+    co.beforeHour(world)
+    expect(co.handlesWhisper('luma', world)).toBe(false)
   })
 })

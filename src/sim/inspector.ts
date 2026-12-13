@@ -120,6 +120,14 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
           return null
       }
     }
+    case 'whispered':
+      return entry.to === id ? `Hears a whisper: \u201c${entry.text}\u201d` : null
+    case 'whisper-decided': {
+      if (entry.villager !== id) return null
+      let line = entry.believed ? 'Believes the whisper' : 'Doubts the whisper'
+      if (entry.about) line += `, thinks less of ${name(entry.about)}`
+      return entry.told ? `${line}, tells ${name(entry.told)}` : `${line}, keeps it quiet`
+    }
     case 'said':
       if (entry.from === id) return `Says to ${name(entry.to)}: \u201c${entry.text}\u201d`
       return entry.to === id ? `${name(entry.from)} says: \u201c${entry.text}\u201d` : null

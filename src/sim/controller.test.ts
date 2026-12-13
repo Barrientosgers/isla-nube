@@ -4,6 +4,8 @@ import {
   HOURS_PER_DAY,
   clockAt,
   createWorld,
+  pendingWhisper,
+  sendWhisper,
   triggerEvent,
   type LogEntry,
 } from '../engine/index.ts'
@@ -261,6 +263,7 @@ describe('SimulationController.attachMinds', () => {
           calls.push('after')
           entriesSeen = entries
         },
+        handlesWhisper: () => false,
         forget: () => calls.push('forget'),
       },
     }
@@ -305,5 +308,14 @@ describe('SimulationController.attachMinds', () => {
     c.attachMinds(null)
     c.stepHour()
     expect(s.calls).toHaveLength(2)
+  })
+})
+
+describe('whispers', () => {
+  it('are settled by the rules on the next hour when no other mind is thinking', () => {
+    const c = new SimulationController(1)
+    sendWhisper(c.world, 'mei', 'Bruno hides shells.')
+    c.stepHour()
+    expect(pendingWhisper(c.world, 'mei')).toBeNull()
   })
 })
