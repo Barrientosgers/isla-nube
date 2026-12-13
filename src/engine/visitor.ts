@@ -19,9 +19,9 @@ import {
   type Action,
   type RejectReason,
 } from './actions.ts'
-import { CAST, VILLAGER_IDS } from './cast.ts'
+import { CAST, VILLAGER_IDS, type VillagerId } from './cast.ts'
 import { record } from './log.ts'
-import { cleanText } from './minds.ts'
+import { cleanText, isVillagerId, MAX_SAID } from './minds.ts'
 import { changeNeeds, collapseCause, collapseBody } from './needs.ts'
 import { travelHours } from './places.ts'
 import { HOUSE_CAPACITY } from './structures.ts'
@@ -208,4 +208,54 @@ export function passVisitorHour(world: WorldState, clock: Clock, asleep: boolean
   if (cause === null) return
   collapseBody(v, cause)
   record(world, { type: 'visitor-collapsed', cause }, true)
+}
+
+export const MAX_VISITOR_SAID = 160
+
+/** Whether the visitor can speak with this villager: both free, in the same place. */
+export function canSpeakTo(world: WorldState, id: VillagerId): boolean {
+  const v = world.visitor
+  if (!v || !isVisitorFree(world)) return false
+  const other = world.villagers[id]
+  return isAvailable(other) && other.location === v.location
+}
+
+/** The owner says something, as their visitor, to a villager standing there. */
+export function sayToVillager(world: WorldState, to: unknown, raw: unknown): VisitorResult {
+  if (!isVillagerId(to) || !canSpeakTo(world, to)) return { ok: false, reason: 'they are not here' }
+  const text = cleanText(raw, MAX_VISITOR_SAID)
+  if (!text) return { ok: false, reason: 'nothing was said' }
+  record(world, { type: 'visitor-said', to, text }, true)
+  return { ok: true }
+}
+
+/** A villager's answer. Words only: this changes no feelings, needs or goods. */
+export function answerVisitor(world: WorldState, from: VillagerId, raw: unknown): VisitorResult {
+  if (!world.visitor) return { ok: false, reason: 'you are not on the island' }
+  const text = cleanText(raw, MAX_SAID)
+  if (!text) return { ok: false, reason: 'nothing was said' }
+  record(world, { type: 'visitor-answered', villager: from, text }, true)
+  return { ok: true }
+}
+
+export interface TalkLine {
+  tick: number
+  with: VillagerId
+  /** True for the owner's own words. */
+  mine: boolean
+  text: string
+}
+
+/** What the visitor and the villagers have said to each other, oldest first. */
+export function visitorTalk(world: WorldState, only?: VillagerId): TalkLine[] {
+  const since = world.visitor?.arrivedTick ?? Infinity
+  const lines: TalkLine[] = []
+  for (const e of world.log) {
+    if (e.tick < since) continue
+    if (e.type === 'visitor-said')
+      lines.push({ tick: e.tick, with: e.to, mine: true, text: e.text })
+    else if (e.type === 'visitor-answered')
+      lines.push({ tick: e.tick, with: e.villager, mine: false, text: e.text })
+  }
+  return only ? lines.filter((line) => line.with === only) : lines
 }

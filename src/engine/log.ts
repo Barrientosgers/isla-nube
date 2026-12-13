@@ -77,6 +77,8 @@ export type LogEvent =
   | { type: 'visitor-moved'; place: PlaceId }
   | { type: 'visitor-collapsed'; cause: CollapseCause }
   | { type: 'visitor-recovered' }
+  | { type: 'visitor-said'; to: VillagerId; text: string }
+  | { type: 'visitor-answered'; villager: VillagerId; text: string }
   | {
       type: 'visitor-action'
       action: Action

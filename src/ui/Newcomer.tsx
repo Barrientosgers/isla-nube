@@ -6,6 +6,9 @@ import {
   PLACE_IDS,
   RESOURCE_KINDS,
   VISITOR_LOOKS,
+  MAX_VISITOR_SAID,
+  visitorTalk,
+  clockAt,
   type PlaceId,
   type ResourceKind,
   type VillagerId,
@@ -124,6 +127,81 @@ function Trade({ controller, here }: { controller: SimulationController; here: V
   )
 }
 
+/** How many of the latest lines are listed. */
+const LINES = 6
+
+function Talk({ controller, here }: { controller: SimulationController; here: VillagerId[] }) {
+  const { replying } = useSimulation(controller)
+  const [chosen, setChosen] = useState<VillagerId>('coco')
+  const [text, setText] = useState('')
+  const to = here.includes(chosen) ? chosen : here[0]
+  const lines = visitorTalk(controller.world).slice(-LINES)
+  const name = controller.world.visitor?.name ?? 'You'
+
+  const say = (words: string) => {
+    if (!to || !words.trim()) return
+    setText('')
+    void controller.say(to, words)
+  }
+
+  return (
+    <>
+      {to && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            say(text)
+          }}
+        >
+          <label>
+            Talk to
+            <select value={to} onChange={(e) => setChosen(e.target.value as VillagerId)}>
+              {here.map((id) => (
+                <option key={id} value={id}>
+                  {CAST[id].name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <input
+            aria-label="What you say"
+            placeholder="What you say"
+            value={text}
+            maxLength={MAX_VISITOR_SAID}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="picker">
+            <button type="submit" disabled={replying !== null || text.trim() === ''}>
+              Say it
+            </button>
+            <button
+              type="button"
+              disabled={replying !== null}
+              onClick={() => say('What do you think of the Creator?')}
+            >
+              Ask about the Creator
+            </button>
+          </div>
+        </form>
+      )}
+      {replying && <p className="muted">{CAST[replying].name} is thinking…</p>}
+      {lines.length > 0 && (
+        <ol className="whispers">
+          {lines.map((line, i) => (
+            <li key={`${line.tick}-${i}`}>
+              <span className="when">
+                Day {clockAt(line.tick).day} ·{' '}
+                {line.mine ? `${name} to ${CAST[line.with].name}` : CAST[line.with].name}
+              </span>
+              “{line.text}”
+            </li>
+          ))}
+        </ol>
+      )}
+    </>
+  )
+}
+
 /** Living undercover: the owner's own newcomer, and what they do next. */
 export function Newcomer({ controller }: { controller: SimulationController }) {
   const { choice, holding } = useSimulation(controller)
@@ -194,6 +272,7 @@ export function Newcomer({ controller }: { controller: SimulationController }) {
               sleep
             </button>
           </div>
+          <Talk controller={controller} here={here} />
           <Trade controller={controller} here={here} />
         </>
       )}

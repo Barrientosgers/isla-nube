@@ -10,6 +10,7 @@
  * in the controls changes, never 60 times a second.
  */
 
+import { ruleReply } from '../brains/creator-talk.ts'
 import { decideWhispersByRule } from '../brains/rule-brain.ts'
 import { allRuleBrains, runHourSync, type BrainMap } from '../brains/runner.ts'
 import type { SyncBrain } from '../brains/brain.ts'
@@ -25,6 +26,8 @@ import {
   arriveVisitor,
   isVisitorFree,
   leaveVisitor,
+  sayToVillager,
+  answerVisitor,
   type VillagerId,
   type WorldState,
   sendWhisper,
@@ -90,6 +93,8 @@ export interface MindsHook {
   handlesWhisper(id: VillagerId, world: WorldState): boolean
   /** Words for the angel's report, or null if the model cannot give any. */
   narrate(mood: Mood, tick: number): Promise<string | null>
+  /** A villager's answer to the newcomer, or null if the model cannot give any. */
+  reply(world: WorldState, id: VillagerId, text: string): Promise<string | null>
   /** The island changed: drop anything that belonged to the old one. */
   forget(): void
 }
@@ -108,6 +113,8 @@ export interface Snapshot {
   choice: VisitorAction | null
   /** The island waits for the owner to choose before the next hour. */
   holding: boolean
+  /** The villager whose answer to the owner is on its way. */
+  replying: VillagerId | null
 }
 
 export class SimulationController {
@@ -123,6 +130,7 @@ export class SimulationController {
   private speed: Speed = 1
   private choice: VisitorAction | null = null
   private holding = false
+  private replying: VillagerId | null = null
   private selected: VillagerId | null = null
   private happenings: Happening[] = []
   private nextHappeningId = 1
@@ -150,6 +158,7 @@ export class SimulationController {
     this.thoughts = {}
     this.happenings = []
     this.choice = null
+    this.replying = null
     this.carryMs = 0
     this.publish()
   }
@@ -167,6 +176,7 @@ export class SimulationController {
     this.thoughts = {}
     this.happenings = []
     this.choice = null
+    this.replying = null
     this.carryMs = 0
     this.publish()
   }
@@ -280,6 +290,29 @@ export class SimulationController {
   choose(action: VisitorAction | null): void {
     this.choice = action
     this.publish()
+  }
+
+  /**
+   * Say something to a villager and wait for the answer: the model's words when
+   * Local AI can give them, otherwise a fixed reply.
+   */
+  async say(to: VillagerId, text: string): Promise<boolean> {
+    if (this.replying) return false
+    const world = this.world
+    if (!this.actAsOwner((w) => sayToVillager(w, to, text).ok)) return false
+    const said = world.log[world.log.length - 1]
+    const words = said?.type === 'visitor-said' ? said.text : ''
+    this.replying = to
+    this.publish()
+    const answer = (await this.minds?.reply(world, to, words)) ?? ruleReply(world, to, words)
+    // Another island may have been opened while the villager was thinking.
+    if (this.world !== world) return false
+    this.replying = null
+    if (this.actAsOwner((w) => answerVisitor(w, to, answer).ok)) {
+      this.thoughts[to] = { text: answer, atMs: this.elapsedMs, held: true }
+    }
+    this.publish()
+    return true
   }
 
   /** Whether the island should wait whenever the visitor has nothing to do. */
@@ -401,6 +434,7 @@ export class SimulationController {
       events: this.world.activeEvents.map((e) => e.kind),
       choice: this.choice,
       holding: this.holding,
+      replying: this.replying,
     }
     for (const listener of this.listeners) listener()
   }
