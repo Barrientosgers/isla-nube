@@ -10,6 +10,7 @@
 
 import {
   CAST,
+  MAX_WHISPERS,
   PLACES,
   RESOURCE_KINDS,
   VILLAGER_IDS,
@@ -172,6 +173,42 @@ function recentLines(log: LogEntry[], id: VillagerId): RecentLine[] {
     else break
   }
   return lines
+}
+
+/** One whisper and what became of it, for the owner's panel. */
+export interface WhisperReport {
+  tick: number
+  to: VillagerId
+  /** Who passed it on, or null if the owner sent it. */
+  from: VillagerId | null
+  text: string
+  /** Null while they are still making up their mind. */
+  believed: boolean | null
+  told: VillagerId | null
+  about: VillagerId | null
+}
+
+/** Every whisper in the log, newest first. Villagers decide them oldest first. */
+export function whisperReports(log: readonly LogEntry[]): WhisperReport[] {
+  const reports: WhisperReport[] = []
+  const waiting: Partial<Record<VillagerId, WhisperReport[]>> = {}
+  const add = (tick: number, to: VillagerId, from: VillagerId | null, text: string) => {
+    const report = { tick, to, from, text, believed: null, told: null, about: null }
+    reports.push(report)
+    const queue = (waiting[to] ??= [])
+    queue.push(report)
+    // The mind forgets the oldest ones beyond its limit, and so never decides them.
+    if (queue.length > MAX_WHISPERS) queue.shift()
+  }
+  for (const entry of log) {
+    if (entry.type === 'whispered') add(entry.tick, entry.to, null, entry.text)
+    if (entry.type !== 'whisper-decided') continue
+    const report: WhisperReport | undefined = waiting[entry.villager]?.shift()
+    if (!report) continue
+    Object.assign(report, { believed: entry.believed, told: entry.told, about: entry.about })
+    if (entry.told) add(entry.tick, entry.told, entry.villager, report.text)
+  }
+  return reports.toReversed()
 }
 
 /** "Plans to socialize with Tavi: He looked lonely." */

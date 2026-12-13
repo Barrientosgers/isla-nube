@@ -318,4 +318,40 @@ describe('whispers', () => {
     c.stepHour()
     expect(pendingWhisper(c.world, 'mei')).toBeNull()
   })
+
+  it('publishes a whisper at once, and refuses an empty one', () => {
+    const c = new SimulationController(1)
+    let published = 0
+    c.subscribe(() => published++)
+    expect(c.whisper('mei', '  ').ok).toBe(false)
+    expect(published).toBe(0)
+    expect(c.whisper('mei', 'Hello.').ok).toBe(true)
+    expect(published).toBe(1)
+  })
+})
+
+describe('owner events', () => {
+  it('starts one as the owner, tells it in the ticker, and will not double it', () => {
+    const c = new SimulationController(1)
+    expect(c.startEvent('storm')).toBe(true)
+    expect(c.world.log.at(-1)).toMatchObject({ type: 'event-started', owner: true })
+    expect(c.getSnapshot().events).toContain('storm')
+    expect(c.getSnapshot().happenings).toHaveLength(1)
+    expect(c.startEvent('storm')).toBe(false)
+  })
+})
+
+describe('a decided whisper', () => {
+  it('shows in a bubble that outlasts the next hour, and in the ticker', () => {
+    const c = new SimulationController(1)
+    c.whisper('mei', 'Bruno hides shells.')
+    c.stepHour()
+    const bubble = c.visibleThought('mei')
+    expect(bubble).toContain('I believe what I heard.')
+    expect(c.getSnapshot().happenings.map((h) => h.text)).toContain(
+      'Mei believes a whisper, and now thinks less of Bruno.',
+    )
+    c.stepHour()
+    expect(c.visibleThought('mei')).toBe(bubble)
+  })
 })

@@ -50,9 +50,24 @@ export function describe(entry: LogEntry): string | null {
     }
     case 'event-started':
       return `${EVENTS[entry.event].name}: ${EVENTS[entry.event].description}`
+    case 'whisper-decided': {
+      // Only in the owner's build: the public site has no whispers.
+      let text = `${name(entry.villager)} ${entry.believed ? 'believes' : 'doubts'} a whisper`
+      if (entry.about) text += `, and now thinks less of ${name(entry.about)}`
+      if (entry.told) text += `, and tells ${name(entry.told)}`
+      return `${text}.`
+    }
     case 'fire-out':
       return 'The village fire went out. There is no wood left in the stockpile.'
     default:
       return null
   }
+}
+
+/** What a villager's bubble says when they make up their mind about a whisper. */
+export function whisperThought(entry: Extract<LogEntry, { type: 'whisper-decided' }>): string {
+  let text = entry.believed ? 'I believe what I heard.' : 'I doubt what I heard.'
+  if (entry.about) text += ` I think less of ${name(entry.about)} now.`
+  if (entry.told) text += ` ${name(entry.told)} must hear this!`
+  return text
 }
