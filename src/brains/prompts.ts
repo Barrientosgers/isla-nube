@@ -39,7 +39,7 @@ import {
   type Whisper,
 } from '../engine/index.ts'
 import { observe, type Observation } from './brain.ts'
-import { creatorView, doubtView } from './creator-talk.ts'
+import { creatorView, doubtView, revealedView } from './creator-talk.ts'
 
 export interface Prompt {
   system: string
@@ -82,6 +82,8 @@ function persona(obs: Observation): string {
 function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief' = 'full'): string {
   const { self } = obs
   const lines = [`It is ${formatClock(obs.clock)}. You are at ${placeName(self.location)}.`]
+  const told = revealedView(world, self.id)
+  if (told) lines.push(told)
   if (detail === 'brief') return [...lines, ...heard(world, self.id)].join('\n')
 
   const n = self.needs
@@ -300,7 +302,9 @@ export function visitorPrompt(world: WorldState, id: VillagerId, text: string): 
     .map((line) => `${line.mine ? name : 'You'}: "${line.text}"`)
   const user = [
     situation(world, obs),
-    `${name}, a newcomer who washed ashore, is talking with you. You do not know them well.`,
+    world.revelation
+      ? `${name} is talking with you.`
+      : `${name}, a newcomer who washed ashore, is talking with you. You do not know them well.`,
     creatorView(world, id),
     ...[doubtView(world, id)].filter((line) => line !== null),
     ...earlier,

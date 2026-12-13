@@ -87,11 +87,13 @@ const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<strin
     version: 4,
     world: isRecord(save.world) ? { ...save.world, version: 4, faith: emptyFaith() } : save.world,
   }),
-  // Version 5 added the visitor. Nobody had joined yet.
+  // Version 5 added the visitor and the reveal. Nobody had joined yet.
   4: (save) => ({
     ...save,
     version: 5,
-    world: isRecord(save.world) ? { ...save.world, version: 5, visitor: null } : save.world,
+    world: isRecord(save.world)
+      ? { ...save.world, version: 5, visitor: null, revelation: null }
+      : save.world,
   }),
 }
 
@@ -197,6 +199,12 @@ function worldProblem(world: unknown): string | null {
 
   if (!isFaith(world.faith)) return 'faith'
   if (world.visitor !== null && !isVisitor(world.visitor)) return 'visitor'
+  const { revelation } = world
+  if (
+    revelation !== null &&
+    !(isRecord(revelation) && isInt(revelation.tick) && typeof revelation.name === 'string')
+  )
+    return 'revelation'
 
   if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
   if (!Array.isArray(world.activeEvents) || !world.activeEvents.every(isRecord)) return 'events'

@@ -231,6 +231,29 @@ function Suspicion({ controller }: { controller: SimulationController }) {
   )
 }
 
+/** Two presses, because it cannot be undone. */
+function Reveal({ controller }: { controller: SimulationController }) {
+  const [sure, setSure] = useState(false)
+  if (controller.world.revelation) return <p className="muted">They know who you are.</p>
+  if (!sure)
+    return (
+      <button type="button" onClick={() => setSure(true)}>
+        Reveal yourself…
+      </button>
+    )
+  return (
+    <div className="picker" role="group" aria-label="Reveal yourself">
+      <p>Tell the whole island you are the Creator? This cannot be undone.</p>
+      <button type="button" onClick={() => controller.reveal()}>
+        Yes, reveal
+      </button>
+      <button type="button" onClick={() => setSure(false)}>
+        Stay hidden
+      </button>
+    </div>
+  )
+}
+
 /** Living undercover: the owner's own newcomer, and what they do next. */
 export function Newcomer({ controller }: { controller: SimulationController }) {
   const { choice, holding } = useSimulation(controller)
@@ -315,6 +338,7 @@ export function Newcomer({ controller }: { controller: SimulationController }) {
         />
         Wait for me to choose
       </label>
+      <Reveal controller={controller} />
       <button type="button" onClick={() => controller.leave()}>
         Sail away
       </button>

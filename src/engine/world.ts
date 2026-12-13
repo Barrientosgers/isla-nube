@@ -19,6 +19,7 @@ import { emptyInventory, type Inventory, type ResourceKind } from './resources.t
 import { randInt, seedRng, type RngState } from './rng.ts'
 import { START_HOUR } from './time.ts'
 import type { Visitor } from './visitor.ts'
+import type { Revelation } from './reveal.ts'
 
 /** Bump when the shape of WorldState changes, so old saves can be migrated. */
 export const WORLD_VERSION = 5
@@ -124,6 +125,8 @@ export interface WorldState {
   faith: Faith
   /** The owner living undercover, or null when nobody has joined. */
   visitor: Visitor | null
+  /** Set once the owner has told the island who they are. Never cleared. */
+  revelation: Revelation | null
   activeEvents: ActiveEvent[]
   /** Whether the village fire burned this hour. */
   fireLit: boolean
@@ -183,6 +186,7 @@ export function createWorld(seed: number): WorldState {
     minds: emptyMinds(),
     faith: emptyFaith(),
     visitor: null,
+    revelation: null,
     activeEvents: [],
     fireLit: false,
     milestones: {

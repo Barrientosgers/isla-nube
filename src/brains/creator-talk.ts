@@ -41,6 +41,21 @@ function prayerStory(world: WorldState, id: VillagerId): string | null {
   return 'You are still waiting for an answer to your prayer.'
 }
 
+const BELIEF: Record<Stance, string> = {
+  unaware: 'You do not believe them.',
+  doubts: 'You do not believe them.',
+  unsure: 'You are not sure you believe them.',
+  believes: 'You believe them.',
+  devout: 'You believe them completely.',
+}
+
+/** What everyone has been told, once the owner has revealed themselves. */
+export function revealedView(world: WorldState, id: VillagerId): string | null {
+  const told = world.revelation
+  if (!told) return null
+  return `${told.name} has told everyone that they are the Creator. ${BELIEF[stanceOf(world, id)]}`
+}
+
 /** What they have come to suspect about the newcomer, for the model. */
 export function doubtView(world: WorldState, id: VillagerId): string | null {
   const name = world.visitor?.name
@@ -77,6 +92,10 @@ const ABOUT_CREATOR = /\b(creator|god|miracles?|pray(er|ers|ing)?)\b/i
 
 /** A fixed answer, for when the model cannot give one. */
 export function ruleReply(world: WorldState, id: VillagerId, text: string): string {
+  if (ABOUT_CREATOR.test(text) && world.revelation)
+    return ['believes', 'devout'].includes(stanceOf(world, id))
+      ? 'You are asking me? You are the one who made all this.'
+      : 'You say it is you. I am still making up my mind.'
   if (ABOUT_CREATOR.test(text) && doubtOf(world, id) === 'suspects')
     return 'You tell me. Strange things happen when you are near.'
   if (ABOUT_CREATOR.test(text)) return ON_CREATOR[stanceOf(world, id)]

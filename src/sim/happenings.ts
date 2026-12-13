@@ -98,6 +98,8 @@ export function describe(entry: LogEntry): string | null {
       return `A newcomer, ${entry.name}, washes ashore at the Old Shipwreck.`
     case 'sailed-away':
       return `${entry.name} sails away from the island.`
+    case 'revealed':
+      return `${entry.name} tells the island: “I am the Creator.”`
     case 'suspected':
       return entry.level === 'suspects'
         ? `${name(entry.villager)} suspects there is more to ${entry.name} than meets the eye.`

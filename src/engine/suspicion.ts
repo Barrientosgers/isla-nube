@@ -46,7 +46,8 @@ const SAY_SO: Record<VillagerId, string> = {
 /** Called for every miracle, by whoever performs it. */
 export function noticeMiracle(world: WorldState, miracle: MiracleKind): void {
   const v = world.visitor
-  if (!v || v.travel !== null) return
+  // Once they know, there is nothing left to suspect.
+  if (!v || v.travel !== null || world.revelation) return
   for (const id of VILLAGER_IDS) {
     const other = world.villagers[id]
     if (!isAvailable(other) || other.location !== v.location) continue

@@ -26,6 +26,7 @@ import {
   arriveVisitor,
   isVisitorFree,
   leaveVisitor,
+  revealVisitor,
   sayToVillager,
   answerVisitor,
   type VillagerId,
@@ -284,6 +285,11 @@ export class SimulationController {
   leave(): void {
     this.choice = null
     this.actAsOwner((world) => leaveVisitor(world).ok)
+  }
+
+  /** Tell the island who the newcomer really is. It cannot be undone. */
+  reveal(): void {
+    this.actAsOwner((world) => revealVisitor(world).ok)
   }
 
   /** What the visitor will do next hour (null: look after themselves). */

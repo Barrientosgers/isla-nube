@@ -37,6 +37,7 @@ const NOTABLE_TYPES: ReadonlySet<LogType> = new Set<LogType>([
   'prayer-answered',
   'prayer-unanswered',
   'washed-ashore',
+  'revealed',
   'sailed-away',
   'whispered',
   'whisper-decided',
