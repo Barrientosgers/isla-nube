@@ -314,6 +314,29 @@ user has reviewed and approved the changes.
   - God powers are owner-only and marked as owner actions. Faith, prayers, the shrine and the
     church appear only on an island where the owner has acted.
 
+- Undercover villager (decided at the start of Phase 8):
+  - The owner picks a name and a look and washes ashore at the Old Shipwreck as an ordinary
+    newcomer. Owner-only, local build.
+  - The cast stays at six. One optional `visitor` slot exists only while the owner has joined.
+  - The owner chooses actions (move, gather, fish, chop, mine, give, trade, eat, sleep) and the
+    engine checks them like anyone else's. With no choice made, a simple rule keeps the newcomer
+    fed and warm. The island can pause while the owner decides.
+  - The owner types to villagers in the same place and the local model writes the reply; without
+    Local AI the replies are fixed. Typed text is untrusted: length-limited, plain text only.
+  - What villagers say about the Creator follows their faith and what has happened to them.
+  - Suspicion is per villager and kept by rules. It rises when a miracle happens while they are
+    with the newcomer, more if the newcomer just spoke of that need, and fades over quiet days.
+    Luma notices fastest. At higher levels villagers wonder, then say so.
+  - Suspicion never reveals anyone. Revealing is the owner's button, cannot be undone, and each
+    villager reacts according to their faith.
+  - No prompt tells the model the newcomer is the Creator before a reveal.
+  - The newcomer has no secret goal, no faith and no new house: they sleep by the fire or take a
+    free bed.
+  - Public replays write the newcomer as an ordinary villager with a different name, and remove
+    the reveal (Phase 10).
+  - Replies to the owner go ahead of diaries in the model's queue. The extra calls are to be
+    measured.
+
 ## Progress
 
 - Phases 0-4: done and merged. Live site deployed on every push to `main`. Phase 4 added the
@@ -331,7 +354,7 @@ user has reviewed and approved the changes.
     what you hear", 29 of 30 with one trusting line for all, 20 of 30 with a line per villager
     (Luma a skeptic). The model may still try to tell the villager a whisper names; the engine
     refuses.
-- Phase 7: built on branch `phase-7-god-mode` (PR #7). Miracles, prophecies, commandments with
+- Phase 7: done and merged (PR #7). Miracles, prophecies, commandments with
   an obedience setting, faith, prayers, a shrine and church with Coco as priest, and the angel's
   reports with an email link, all in the owner-only Creator tools panel. Save format 4.
   - Faith grows half as fast from 70, and Luma never passes 60. A storm or drought prayer closes
@@ -343,6 +366,16 @@ user has reviewed and approved the changes.
     to 11, church on days 21 to 34, and all 3 houses still built.
   - The angel's model is told only whether the days were quiet, eventful or troubled. Given the
     facts, it got them wrong (it called a storm over while it was still blowing).
+- Phase 8 (branch `phase-8-undercover`):
+  1. In progress: docs (this section and the undercover villager decisions).
+  2. Engine: the visitor slot, arriving and leaving; save format 5.
+  3. The owner's actions and their controls.
+  4. Talking with villagers.
+  5. Suspicion.
+  6. Reveal and reactions.
+  7. Drawing, inspector and news.
+  8. Measured run with Local AI and Chrome check.
+  9. Docs and PR #8.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
