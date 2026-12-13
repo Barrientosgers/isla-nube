@@ -188,7 +188,8 @@ Characters are original. Do not use any existing copyrighted characters.
 5. OllamaBrain for 3 villagers: conversations, daily plans, memory and nightly reflections,
    with fallback to RuleBrain
 6. Full cast on AI, whisper mode, events, budget controls, and logs viewer
-7. God mode: miracles, signs, prophecies, commandments, prayers, faith meters, obedience setting
+7. God mode: miracles, signs, prophecies, commandments, prayers, faith meters, obedience setting,
+   and the angel's reports
 8. Undercover villager mode with suspicion meter and reveal
 9. Secret language and Translator
 10. Replays, gallery, experiments, findings page, README with demo GIF
@@ -275,24 +276,64 @@ user has reviewed and approved the changes.
   - Ollama accepts requests from `http://localhost:5173` by default and refuses
     `https://barrientosgers.github.io` (checked with curl headers), so `OLLAMA_ORIGINS` is not
     needed for local development.
+- Full cast and whispers (decided in Phase 6):
+  - All six villagers use the local model. This replaces "three AI villagers" above.
+  - With Local AI on, the island runs at 0.5x. Six plans and six diaries need at least 12 calls
+    per island day and 1x has room for about 10. The estimate of about 20 at 0.5x is arithmetic,
+    to be confirmed by a measured run. Rules mode keeps its speeds.
+  - Whispers and storyteller events are owner-only (local build) and marked in the log as owner
+    actions, including anything said because of a whisper, so replay export can remove them.
+  - A villager decides whether to believe, keep or spread a whisper. A believed whisper may
+    lower how they feel about another villager, by an amount the engine limits. This is the
+    first way grudges can appear.
+  - Whisper text is untrusted input: length-limited, shown as plain text only.
+
+- The angel (decided in Phase 6, built in Phase 7): an owner-only watcher that reports when
+  asked, and never speaks to villagers or changes the island.
+  - A report covers the biggest news, anything unusual, and the best gossip, quoting real lines.
+  - Code picks the facts from the log (reusing the news scoring); the local model only words
+    them, because small models invent things.
+  - Same model as the villagers, one call per report. Left out of the public build.
+  - The report shows in the app with an "Email it to me" button that opens the owner's mail app,
+    so there is no password, token or outside service. The address is never committed. Sending
+    by itself could come later with the Node runner.
 
 ## Progress
 
 - Phases 0-4: done and merged. Live site deployed on every push to `main`. Phase 4 added the
   dashboards: shared news scoring, The Nube Times, History Book, conversations feed,
   relationship web, thought inspector and the tabbed side panel (all in `src/sim/` and `src/ui/`).
-- Phase 5 (branch `phase-5-ollama-brain`): steps 1 to 7 done, checked by hand in Chrome.
-  Next: PR #5.
+- Phase 5: done and merged (PR #5). Three AI villagers through Ollama in the local build.
+- Phase 6: built on branch `phase-6-full-cast` (PR #6). All six villagers on the local model
+  at 0.5x, whispers and storyteller events through an owner-only Creator tools panel, a daily AI
+  limit, pause, and a call log. Save format 3.
+  - Measured (seed 42, 0.5x, 6 island days, 4 whispers and 1 storm, 8 GB M2): 102 calls, none
+    failed, dropped or refused; median 2.1 s (1.2 to 4.6 s); plans in place at midnight from day
+    2; whispers decided within 1 to 3 island hours.
+  - Whisper belief depends on the prompt. Measured with `llama3.2:3b` (30 calls each, two
+    whisper texts, everyone strangers): 2 of 30 believed when told "you do not have to believe
+    what you hear", 29 of 30 with one trusting line for all, 20 of 30 with a line per villager
+    (Luma a skeptic). The model may still try to tell the villager a whisper names; the engine
+    refuses.
 - Known gaps:
-  - With RuleBrain, relationships only rise, so grudges and rivals never appear yet. AI
-    villagers' words do not change feelings either.
+  - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
+    liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
+    end. Lasting grudges and rivals barely appear yet. AI villagers' words do not change
+    feelings.
+  - Whispers change what villagers believe, feel and say, not what they do.
   - Villagers on RuleBrain have no words or memories; their chats are templated summaries.
-  - The small model invents things (people, festivals) and repeats itself. Coco speaks most,
-    because Coco performs most. Its words never change the world.
-  - On an 8 GB Mac, Local AI slows badly when swap is nearly full (measured: calls up to 43 s).
-  - UI components (autosave hook, dialogs, dashboards, the Minds panel) have no automated
-    tests; they are checked by hand in Chrome. Adding a component-test library would be a
-    package change to decide with the user.
+  - The small model invents things (measured run: diaries named a "Leo", a "Luna" and an
+    "Oldman") and gets facts wrong (called Gizmo a bird). It also repeats itself. Its words
+    never change the world.
+  - Replay export (Phase 10) must handle what owner marks do not cover: a lowered liking stays
+    and can shape later, unmarked trades and talk. Words are marked for 3 days after a whisper.
+  - The log viewer covers model calls only and clears on reload. A viewer for every thought and
+    action is not built.
+  - On an 8 GB Mac, Local AI can slow badly when swap is nearly full (measured: calls up to
+    43 s in one run; another run with swap nearly full stayed at 1.2 to 4.6 s).
+  - UI components (autosave hook, dialogs, dashboards, the Minds and Creator tools panels) have
+    no automated tests; they are checked by hand in Chrome. Adding a component-test library
+    would be a package change to decide with the user.
 
 ## Architecture rules
 

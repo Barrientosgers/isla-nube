@@ -23,6 +23,12 @@ import {
   type PlaceId,
   type VillagerId,
   type WorldState,
+  recallableMemories,
+  namedIn,
+  HOURS_PER_DAY,
+  WHISPER_DROP,
+  WHISPER_TRACE_DAYS,
+  type Whisper,
 } from '../engine/index.ts'
 import { observe, type Observation } from './brain.ts'
 
@@ -43,6 +49,7 @@ export function promptTokens(prompt: Prompt): number {
 }
 
 const RECENT_MEMORIES = 3
+const RECENT_WHISPERS = 2
 
 function placeName(id: PlaceId | 'traveling'): string {
   return id === 'traveling' ? 'on the road' : PLACES[id].name
@@ -66,7 +73,7 @@ function persona(obs: Observation): string {
 function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief' = 'full'): string {
   const { self } = obs
   const lines = [`It is ${formatClock(obs.clock)}. You are at ${placeName(self.location)}.`]
-  if (detail === 'brief') return lines.join('\n')
+  if (detail === 'brief') return [...lines, ...heard(world, self.id)].join('\n')
 
   const n = self.needs
   const inv = self.inventory
@@ -76,9 +83,21 @@ function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief'
   )
   if (obs.events.length > 0) lines.push(`Happening on the island: ${obs.events.join(', ')}.`)
 
-  const memories = world.minds[self.id].memories.slice(-RECENT_MEMORIES)
+  const memories = recallableMemories(world, self.id).slice(-RECENT_MEMORIES)
   if (memories.length > 0) lines.push(`From your diary: ${memories.map((m) => m.text).join(' | ')}`)
-  return lines.join('\n')
+  return [...lines, ...heard(world, self.id)].join('\n')
+}
+
+/** The recent whispers they have made up their mind about. */
+function heard(world: WorldState, id: VillagerId): string[] {
+  const since = world.tick - WHISPER_TRACE_DAYS * HOURS_PER_DAY
+  return world.minds[id].whispers
+    .filter((w) => w.tick > since && w.stance !== 'pending')
+    .slice(-RECENT_WHISPERS)
+    .map(
+      (w) =>
+        `You were told in secret: "${w.text}" ${w.stance === 'believed' ? 'You believe it.' : 'You doubt it.'}`,
+    )
 }
 
 const NO_STATS = 'Never mention numbers, points or stats; speak like a person, not a game.'
@@ -197,6 +216,37 @@ export function reflectionPrompt(world: WorldState, id: VillagerId, events: stri
   return { system, user }
 }
 
+/**
+ * How readily each villager believes. Measured with llama3.2:3b: without this the
+ * model believed 2 of 30 whispers, and with one line for everybody 29 of 30.
+ */
+const TRUSTING = 'You usually trust what you hear, unless it speaks badly of a friend of yours.'
+const TRUST: Partial<Record<VillagerId, string>> = {
+  luma: 'You are a skeptic: you do not believe what you cannot check yourself.',
+}
+
+/** What to make of a whisper. Reply shape: { believe, tell, about }. */
+export function whisperPrompt(world: WorldState, id: VillagerId, whisper: Whisper): Prompt {
+  const obs = observe(world, id)
+  const named = namedIn(whisper.text, id)
+  const names = VILLAGER_IDS.filter((o) => o !== id && !named.includes(o)).map((o) => CAST[o].name)
+  const system =
+    `${persona(obs)} ` +
+    'Reply with one JSON object and nothing else, with exactly these keys: ' +
+    '"believe" (true or false), ' +
+    `"tell" (one of: ${names.join(', ')}, to repeat it to them, or null to keep it to yourself), ` +
+    '"about" (the villager this makes you think worse of, or null). ' +
+    (TRUST[id] ?? TRUSTING)
+  const source = whisper.from
+    ? `${CAST[whisper.from].name} told you in private`
+    : 'A voice you cannot see whispered to you'
+  const feelings = named
+    .map((o) => `To you, ${CAST[o].name} is ${feelingWord(world.relationships[id][o] ?? 0)}.`)
+    .join(' ')
+  const user = `${situation(world, obs)}\n${source}: "${whisper.text}"\n${feelings}\nWhat do you do with it?`
+  return { system, user }
+}
+
 // ---- Parsers: pick fields out of untrusted JSON. The engine validates the values. ----
 
 export function parseConversation(value: Record<string, unknown>): {
@@ -219,4 +269,24 @@ export function parsePlan(value: Record<string, unknown>): Record<string, unknow
 /** The text `addReflection` expects. */
 export function parseReflection(value: Record<string, unknown>): unknown {
   return value.reflection
+}
+
+/** "yes" and "true" from a model mean the same as true. */
+function yesNo(value: unknown): unknown {
+  const word = lower(value)
+  if (word === 'true' || word === 'yes') return true
+  return word === 'false' || word === 'no' ? false : value
+}
+
+/**
+ * The shape `resolveWhisper` expects. A villager can only be thought worse of if
+ * the whisper actually names them, whatever the model says.
+ */
+export function parseWhisper(
+  value: Record<string, unknown>,
+  id: VillagerId,
+  whisper: string,
+): Record<string, unknown> {
+  const about = namedIn(whisper, id).find((o) => o === lower(value.about)) ?? null
+  return { believe: yesNo(value.believe), tell: lower(value.tell), about, drop: WHISPER_DROP }
 }

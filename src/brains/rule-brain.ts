@@ -21,6 +21,12 @@ import {
   type PlaceId,
   type ResourceKind,
   type Season,
+  WHISPER_DROP,
+  namedIn,
+  pendingWhisper,
+  resolveWhisper,
+  type VillagerId,
+  type WorldState,
 } from '../engine/index.ts'
 import type { Decision, Observation, SyncBrain } from './brain.ts'
 
@@ -368,3 +374,44 @@ export function decideByRules(obs: Observation): Decision {
 }
 
 export const ruleBrain: SyncBrain = { kind: 'rule', decide: decideByRules }
+
+/** Liking from which someone counts as a friend. */
+const FRIEND = 25
+
+// ---- Whispers: how a villager on rules decides what to make of one ----
+
+/** Words that make a whisper sound like an accusation. A rough test, on purpose. */
+const ACCUSING =
+  /\b(steals?|stole|hides?|hid|lies?|lied|lying|cheats?|cheated|hates?|broke|greedy|lazy|mocks?|mocked|plots?|secretly|trust)\b/i
+
+/**
+ * Rules for a whisper. Luma doubts everything. Others believe what they hear,
+ * unless it accuses a friend. Coco cannot keep a secret. No randomness, so a
+ * seed still replays the same way.
+ */
+export function ruleWhisperDecision(world: WorldState, id: VillagerId): Record<string, unknown> {
+  const whisper = pendingWhisper(world, id)
+  if (!whisper) return {}
+  const mentioned = namedIn(whisper.text, id)
+  const named = mentioned[0] ?? null
+  const accusing = ACCUSING.test(whisper.text)
+  const liking = (other: VillagerId) => world.relationships[id][other] ?? 0
+  const believe = id !== 'luma' && !(accusing && named !== null && liking(named) >= FRIEND)
+  const tell =
+    id === 'coco'
+      ? VILLAGER_IDS.filter(
+          (o) => o !== id && !mentioned.includes(o) && o !== whisper.from,
+        ).toSorted((a, b) => liking(b) - liking(a))[0]
+      : null
+  return { believe, tell, about: accusing ? named : null, drop: WHISPER_DROP }
+}
+
+/** Settle every waiting whisper that no other mind is going to answer. */
+export function decideWhispersByRule(
+  world: WorldState,
+  handledElsewhere: (id: VillagerId) => boolean = () => false,
+): void {
+  // Listed first, so that a whisper passed on now is weighed an hour later.
+  const waiting = VILLAGER_IDS.filter((id) => pendingWhisper(world, id) && !handledElsewhere(id))
+  for (const id of waiting) resolveWhisper(world, id, ruleWhisperDecision(world, id))
+}

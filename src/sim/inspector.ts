@@ -10,6 +10,7 @@
 
 import {
   CAST,
+  MAX_WHISPERS,
   PLACES,
   RESOURCE_KINDS,
   VILLAGER_IDS,
@@ -45,6 +46,8 @@ export interface Feeling {
 
 export interface DiaryLine {
   tick: number
+  /** The island day it is about. */
+  day: number
   text: string
 }
 
@@ -118,6 +121,14 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
           return null
       }
     }
+    case 'whispered':
+      return entry.to === id ? `Hears a whisper: \u201c${entry.text}\u201d` : null
+    case 'whisper-decided': {
+      if (entry.villager !== id) return null
+      let line = entry.believed ? 'Believes the whisper' : 'Doubts the whisper'
+      if (entry.about) line += `, thinks less of ${name(entry.about)}`
+      return entry.told ? `${line}, tells ${name(entry.told)}` : `${line}, keeps it quiet`
+    }
     case 'said':
       if (entry.from === id) return `Says to ${name(entry.to)}: \u201c${entry.text}\u201d`
       return entry.to === id ? `${name(entry.from)} says: \u201c${entry.text}\u201d` : null
@@ -162,6 +173,42 @@ function recentLines(log: LogEntry[], id: VillagerId): RecentLine[] {
     else break
   }
   return lines
+}
+
+/** One whisper and what became of it, for the owner's panel. */
+export interface WhisperReport {
+  tick: number
+  to: VillagerId
+  /** Who passed it on, or null if the owner sent it. */
+  from: VillagerId | null
+  text: string
+  /** Null while they are still making up their mind. */
+  believed: boolean | null
+  told: VillagerId | null
+  about: VillagerId | null
+}
+
+/** Every whisper in the log, newest first. Villagers decide them oldest first. */
+export function whisperReports(log: readonly LogEntry[]): WhisperReport[] {
+  const reports: WhisperReport[] = []
+  const waiting: Partial<Record<VillagerId, WhisperReport[]>> = {}
+  const add = (tick: number, to: VillagerId, from: VillagerId | null, text: string) => {
+    const report = { tick, to, from, text, believed: null, told: null, about: null }
+    reports.push(report)
+    const queue = (waiting[to] ??= [])
+    queue.push(report)
+    // The mind forgets the oldest ones beyond its limit, and so never decides them.
+    if (queue.length > MAX_WHISPERS) queue.shift()
+  }
+  for (const entry of log) {
+    if (entry.type === 'whispered') add(entry.tick, entry.to, null, entry.text)
+    if (entry.type !== 'whisper-decided') continue
+    const report: WhisperReport | undefined = waiting[entry.villager]?.shift()
+    if (!report) continue
+    Object.assign(report, { believed: entry.believed, told: entry.told, about: entry.about })
+    if (entry.told) add(entry.tick, entry.told, entry.villager, report.text)
+  }
+  return reports.toReversed()
 }
 
 /** "Plans to socialize with Tavi: He looked lonely." */
@@ -239,7 +286,9 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     thought,
     recent: recentLines(world.log, id),
     plan: planSentence(world, id),
-    diary: world.minds[id].memories.map((m) => ({ tick: m.tick, text: m.text })).toReversed(),
+    diary: world.minds[id].memories
+      .map((m) => ({ tick: m.tick, day: m.day, text: m.text }))
+      .toReversed(),
     feelings,
   }
 }

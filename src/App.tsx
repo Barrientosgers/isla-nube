@@ -7,6 +7,7 @@ import { Conversations } from './ui/Conversations.tsx'
 import { History } from './ui/History.tsx'
 import { IslandCanvas } from './ui/IslandCanvas.tsx'
 import { Minds } from './ui/Minds.tsx'
+import { Owner } from './ui/Owner.tsx'
 import { Inspector } from './ui/Inspector.tsx'
 import { StatusBar } from './ui/StatusBar.tsx'
 import { RelationshipWeb } from './ui/RelationshipWeb.tsx'
@@ -122,6 +123,7 @@ function Island({ started }: { started: StartUp }) {
           </p>
         )}
         {import.meta.env.DEV && <Minds controller={controller} speed={snapshot.speed} />}
+        {import.meta.env.DEV && <Owner controller={controller} />}
         <Tabs tabs={TABS} active={tab} onChange={setTab} label="Island dashboards">
           {tab === 'villagers' && <Inspector controller={controller} snapshot={snapshot} />}
           {tab === 'happenings' && <Ticker snapshot={snapshot} />}
@@ -137,8 +139,8 @@ function Island({ started }: { started: StartUp }) {
         </Tabs>
         <p className="about">
           Six AI villagers with no memories, no rules and no shared language. They think with simple
-          rules (RuleBrain); on a local build, three of them can think with a free local AI model.
-          Everything runs on your computer, for free.
+          rules (RuleBrain); on a local build, they can think with a free local AI model. Everything
+          runs on your computer, for free.
         </p>
       </aside>
       {away && <WelcomeBack away={away} onClose={closeAway} />}

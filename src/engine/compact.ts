@@ -27,6 +27,8 @@ const NOTABLE_TYPES: ReadonlySet<LogType> = new Set<LogType>([
   'event-ended',
   'fire-out',
   'trade',
+  'whispered',
+  'whisper-decided',
 ])
 
 /** Full-detail window kept by default, in island days. */

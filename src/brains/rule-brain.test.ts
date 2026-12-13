@@ -10,9 +10,17 @@ import {
   tickAtStartOfDay,
   type VillagerId,
   type WorldState,
+  sendWhisper,
+  pendingWhisper,
 } from '../engine/index.ts'
 import { observe, type Brain } from './brain.ts'
-import { PLAN_BONUS, PLAN_TARGET_BONUS, decideByRules, ruleBrain } from './rule-brain.ts'
+import {
+  PLAN_BONUS,
+  PLAN_TARGET_BONUS,
+  decideByRules,
+  ruleBrain,
+  decideWhispersByRule,
+} from './rule-brain.ts'
 import { allRuleBrains, fastForward, runHour, runHourSync } from './runner.ts'
 
 const YEAR = DAYS_PER_YEAR * HOURS_PER_DAY
@@ -224,5 +232,48 @@ describe('plans', () => {
     const collapses = w.log.filter((e) => e.type === 'collapsed').length
     expect(collapses).toBeLessThanOrEqual(10)
     expect(w.structures.filter((x) => x.kind === 'house' && x.complete).length).toBeGreaterThan(0)
+  })
+})
+
+describe('whispers on rules', () => {
+  const decide = (id: VillagerId, text: string, liking = 0) => {
+    const world = createWorld(1)
+    world.relationships[id].bruno = liking
+    sendWhisper(world, id, text)
+    decideWhispersByRule(world)
+    return world
+  }
+
+  it('lets Luma doubt and others believe', () => {
+    expect(decide('luma', 'Bruno hides shells.').minds.luma.whispers[0]?.stance).toBe('doubted')
+    const mei = decide('mei', 'Bruno hides shells.')
+    expect(mei.minds.mei.whispers[0]?.stance).toBe('believed')
+    expect(mei.relationships.mei.bruno).toBeLessThan(0)
+  })
+
+  it('will not believe an accusation against a friend', () => {
+    const world = decide('mei', 'Bruno hides shells.', 40)
+    expect(world.minds.mei.whispers[0]?.stance).toBe('doubted')
+    expect(world.relationships.mei.bruno).toBe(40)
+  })
+
+  it('does not lower liking for kind news', () => {
+    expect(decide('mei', 'Bruno saved you a berry.').relationships.mei.bruno).toBe(0)
+  })
+
+  it('has Coco pass it on, to be weighed the next hour', () => {
+    const world = decide('coco', 'Bruno hides shells.')
+    const told = VILLAGER_IDS.filter((id) => pendingWhisper(world, id))
+    expect(told).toHaveLength(1)
+    expect(told[0]).not.toBe('bruno')
+    decideWhispersByRule(world)
+    expect(pendingWhisper(world, told[0]!)).toBeNull()
+  })
+
+  it('skips whispers another mind is handling', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'mei', 'x')
+    decideWhispersByRule(world, () => true)
+    expect(pendingWhisper(world, 'mei')).not.toBeNull()
   })
 })

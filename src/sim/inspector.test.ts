@@ -5,11 +5,13 @@ import {
   addReflection,
   createWorld,
   recordSaid,
+  resolveWhisper,
+  sendWhisper,
   setPlan,
   tickAtStartOfDay,
   type LogEntry,
 } from '../engine/index.ts'
-import { RECENT_LINES, dayLines, inspect } from './inspector.ts'
+import { RECENT_LINES, dayLines, inspect, whisperReports } from './inspector.ts'
 
 describe('inspect', () => {
   it('describes a fresh villager: cast facts, needs, goal, place and feelings', () => {
@@ -170,5 +172,21 @@ describe('dayLines', () => {
     world.log.push(sleep(tickAtStartOfDay(2) + 9, 'tavi'))
     expect(dayLines(world, 'mei')).toStrictEqual(['Sleeps (x2)'])
     expect(dayLines(world, 'bruno')).toStrictEqual([])
+  })
+})
+
+describe('whisperReports', () => {
+  it('pairs each whisper with its decision, oldest decided first, including pass-ons', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'First.')
+    sendWhisper(world, 'tavi', 'Second.')
+    resolveWhisper(world, 'tavi', { believe: true, tell: 'mei' })
+    expect(
+      whisperReports(world.log).map((r) => [r.text, r.to, r.from, r.believed, r.told]),
+    ).toStrictEqual([
+      ['First.', 'mei', 'tavi', null, null],
+      ['Second.', 'tavi', null, null, null],
+      ['First.', 'tavi', null, true, 'mei'],
+    ])
   })
 })

@@ -3,6 +3,7 @@
  * matter, without ever blocking the island.
  *
  *   RuleBrain still picks every routine hour. The model is only asked for
+ *     - what to make of a whisper (believe, keep or pass on)
  *     - a morning plan        (a focus from a fixed menu)
  *     - what is said aloud    (when an AI villager talks to someone)
  *     - a nightly diary entry
@@ -11,7 +12,7 @@
  *   - Jobs run ONE AT A TIME in the background. The island never waits.
  *   - Answers are applied at the START of the next hour (`beforeHour`), through the
  *     engine's validating functions. A brain only proposes; the engine decides.
- *   - A cap on model calls per island day. When it is reached, rules carry on.
+ *   - A cap on model calls per island day, and a pause. Either way, rules carry on.
  *   - If the model fails repeatedly, the coprocessor switches itself off with a
  *     friendly message and tries again a few island hours later.
  *   - Every call is logged (kind, outcome, attempts, milliseconds).
@@ -20,9 +21,13 @@
 
 import {
   CAST,
+  VILLAGER_IDS,
   addReflection,
   clockAt,
   activePlan,
+  pendingWhisper,
+  resolveWhisper,
+  type Whisper,
   recordSaid,
   setPlan,
   type LogEntry,
@@ -36,8 +41,10 @@ import {
   parseConversation,
   parsePlan,
   parseReflection,
+  parseWhisper,
   planPrompt,
   reflectionPrompt,
+  whisperPrompt,
   type Occasion,
   type Prompt,
 } from './prompts.ts'
@@ -52,7 +59,7 @@ export interface ChatClient {
   unload?(): Promise<void>
 }
 
-export type JobKind = 'plan' | 'talk' | 'reflect'
+export type JobKind = 'whisper' | 'plan' | 'talk' | 'reflect'
 
 export interface CoprocessorOptions {
   /** Who thinks with the model. */
@@ -70,21 +77,21 @@ export interface CoprocessorOptions {
   /** Consecutive failed calls before giving up for a while. */
   maxFailures: number
   /**
-   * Most spoken lines asked per island day. The model has room for about 8 or 9 calls a
-   * day at 1x (measured), and plans and diaries need 6, so talk gets the remaining 2.
+   * Most spoken lines asked per island day. At 0.5x a day has room for about 20 calls
+   * (estimate), and six plans and six diaries need 12, which leaves some for talk.
    */
   talksPerDay: number
 }
 
 export const DEFAULT_COPROCESSOR: CoprocessorOptions = {
-  villagers: ['coco', 'tavi', 'mei'],
+  villagers: VILLAGER_IDS,
   capPerDay: 40,
   summarizeDay: () => [],
   now: () => Date.now(),
-  maxQueue: 8,
+  maxQueue: 16,
   retryAfterHours: 6,
   maxFailures: 3,
-  talksPerDay: 2,
+  talksPerDay: 4,
 }
 
 export type CoState = 'off' | 'checking' | 'ready' | 'down' | 'no-model'
@@ -97,6 +104,7 @@ export interface CoStatus {
   cap: number
   queued: number
   busy: boolean
+  paused: boolean
 }
 
 /** One line in the call log. */
@@ -112,9 +120,14 @@ export interface CallRecord {
   ms: number
   /** Whether the engine accepted the answer (null while it waits to be applied). */
   applied: boolean | null
+  /** What the model replied, as text (cut short), or '' if it did not. Untrusted. */
+  answer: string
 }
 
 const MAX_CALL_LOG = 200
+const MAX_ANSWER_LOGGED = 400
+/** The highest daily cap that can be set. */
+export const MAX_CAP = 200
 /**
  * A spoken line older than this many hours no longer fits the moment. At 1x an island hour
  * is one second, and a measured run refused every line at 6 hours, so this is 12.
@@ -123,9 +136,9 @@ const TALK_STALE_HOURS = 12
 /** Diary entries are written around bedtime. */
 const REFLECT_FROM_HOUR = 21
 /**
- * From this hour on, ask for tomorrow's plans. Three plans take roughly 7 island hours at
- * 1x (measured), so starting at 16:00 lets them arrive before midnight and be in place
- * when the day begins. Asking in the morning left plans landing between 08:00 and 16:00.
+ * From this hour on, ask for tomorrow's plans. Six plans take roughly 7 island hours at
+ * 0.5x, so starting at 16:00 lets them arrive before midnight and be in place when the
+ * day begins. Asking in the morning left plans landing between 08:00 and 16:00 (measured).
  */
 const PLAN_AHEAD_FROM_HOUR = 16
 /**
@@ -134,11 +147,13 @@ const PLAN_AHEAD_FROM_HOUR = 16
  */
 const TALK_COOLDOWN_HOURS = 3
 
+const whisperKey = (w: Whisper) => `${w.tick}|${w.from}|${w.text}`
+
 /**
- * Lowest runs first. A spoken line goes stale within hours, while a diary entry can still
+ * Lowest runs first. A whisper is the owner waiting to see what happens. A spoken line goes stale within hours, while a diary entry can still
  * be written the next day, so talk is ahead of diaries.
  */
-const PRIORITY: Record<JobKind, number> = { plan: 0, talk: 1, reflect: 2 }
+const PRIORITY: Record<JobKind, number> = { whisper: 0, plan: 1, talk: 2, reflect: 3 }
 
 /** A moment at which an AI villager has something to say. */
 interface Speech {
@@ -156,6 +171,8 @@ interface Job {
   day: number
   prompt: Prompt
   record: CallRecord
+  /** The whisper being weighed, for whisper jobs. */
+  whisper: Whisper | null
 }
 
 interface Answer {
@@ -178,17 +195,22 @@ export class Coprocessor {
   private failures = 0
   private retryAtTick = 0
   private capDay = 0
+  private cap: number
+  private paused = false
   private callsToday = 0
   private lastTick = 0
   private planned: Partial<Record<VillagerId, number>> = {}
   private reflected: Partial<Record<VillagerId, number>> = {}
   private lastTalkAsk: Partial<Record<VillagerId, number>> = {}
   private talksToday = 0
+  /** The whisper each villager was last asked about, and whether an answer is still coming. */
+  private asked: Partial<Record<VillagerId, { key: string; waiting: boolean }>> = {}
   readonly calls: CallRecord[] = []
 
   constructor(client: ChatClient, options: Partial<CoprocessorOptions> = {}) {
     this.client = client
     this.options = { ...DEFAULT_COPROCESSOR, ...options }
+    this.cap = this.options.capPerDay
   }
 
   // --- Switching on and off ---------------------------------------------------
@@ -230,6 +252,7 @@ export class Coprocessor {
     this.reflected = {}
     this.lastTalkAsk = {}
     this.talksToday = 0
+    this.asked = {}
     this.capDay = 0
     this.callsToday = 0
   }
@@ -241,18 +264,38 @@ export class Coprocessor {
     this.message = 'Villagers are thinking with their rules.'
     this.queue = []
     this.answers = []
+    this.asked = {}
     this.failures = 0
     void this.client.unload?.()
+  }
+
+  // --- Budget controls ---------------------------------------------------------
+
+  /** Change the most model calls started per island day (0 to MAX_CAP). */
+  setCap(cap: number): void {
+    if (!Number.isFinite(cap)) return
+    this.cap = Math.min(MAX_CAP, Math.max(0, Math.round(cap)))
+  }
+
+  /**
+   * Stop asking the model, or start again, without unloading it. Rules carry on.
+   * A call already on its way finishes, and its answer is still used.
+   */
+  setPaused(paused: boolean): void {
+    this.paused = paused
+    if (paused) this.dropQueue('dropped: AI paused')
+    else this.pump()
   }
 
   status(): CoStatus {
     return {
       state: this.state,
-      message: this.message,
+      message: this.statusMessage(),
       callsToday: this.callsToday,
-      cap: this.options.capPerDay,
+      cap: this.cap,
       queued: this.queue.length,
       busy: this.running,
+      paused: this.paused,
     }
   }
 
@@ -260,6 +303,20 @@ export class Coprocessor {
   idle(): Promise<void> {
     if (!this.running && this.queue.length === 0) return Promise.resolve()
     return new Promise((resolve) => this.waiters.push(resolve))
+  }
+
+  /**
+   * Whether the model is going to decide about this villager's waiting whisper. If
+   * not (off, down, over the cap, or a failed call), the rules decide instead.
+   */
+  handlesWhisper(id: VillagerId, world: WorldState): boolean {
+    if (!this.options.villagers.includes(id)) return false
+    if (this.paused) return false
+    if (this.state === 'checking') return true
+    if (this.state !== 'ready') return false
+    const whisper = pendingWhisper(world, id)
+    const asked = this.asked[id]
+    return !!whisper && !!asked?.waiting && asked.key === whisperKey(whisper)
   }
 
   // --- The two hooks the controller calls each hour ----------------------------
@@ -282,26 +339,28 @@ export class Coprocessor {
     if (this.state === 'down' && world.tick >= this.retryAtTick && !this.running) {
       void this.start().then(() => this.pump())
     }
-    if (this.state !== 'ready') return
+    if (this.state !== 'ready' || this.paused) return
 
     for (const id of this.options.villagers) {
+      this.askAboutWhisper(world, id)
       if (!clock.isNight && this.planned[id] !== clock.day && !activePlan(world, id)) {
         // No plan for today yet (first day, or the AI was just switched on): ask now.
-        this.planned[id] = clock.day
-        this.enqueue('plan', id, null, world, planPrompt(world, id), clock.day)
+        if (this.enqueue('plan', id, null, world, planPrompt(world, id), clock.day))
+          this.planned[id] = clock.day
       } else if (
         this.planned[id] === clock.day &&
         clock.hour >= PLAN_AHEAD_FROM_HOUR &&
         this.planned[id] !== clock.day + 1
       ) {
         // Today is covered: plan tomorrow while the model has spare time.
-        this.planned[id] = clock.day + 1
-        this.enqueue('plan', id, null, world, planPrompt(world, id, 'tomorrow'), clock.day + 1)
+        const prompt = planPrompt(world, id, 'tomorrow')
+        if (this.enqueue('plan', id, null, world, prompt, clock.day + 1))
+          this.planned[id] = clock.day + 1
       }
       if (clock.hour >= REFLECT_FROM_HOUR && this.reflected[id] !== clock.day) {
-        this.reflected[id] = clock.day
         const events = this.options.summarizeDay(world, id)
-        this.enqueue('reflect', id, null, world, reflectionPrompt(world, id, events))
+        if (this.enqueue('reflect', id, null, world, reflectionPrompt(world, id, events)))
+          this.reflected[id] = clock.day
       }
     }
     this.pump()
@@ -312,7 +371,7 @@ export class Coprocessor {
    * or performed get words. Chats alone were too rare (3 in 6 measured island days).
    */
   afterHour(world: WorldState, entries: readonly LogEntry[]): void {
-    if (this.state !== 'ready') return
+    if (this.state !== 'ready' || this.paused) return
     const asked = new Set<string>()
     for (const e of entries) {
       const speech = this.speechIn(e)
@@ -324,14 +383,32 @@ export class Coprocessor {
       const key = `${speaker}>${to}`
       if (asked.has(key)) continue
       asked.add(key)
+      const prompt = conversationPrompt(world, speaker, to, occasion)
+      if (!this.enqueue('talk', speaker, to, world, prompt)) continue
       this.lastTalkAsk[speaker] = world.tick
       this.talksToday++
-      this.enqueue('talk', speaker, to, world, conversationPrompt(world, speaker, to, occasion))
     }
     this.pump()
   }
 
   // --- Internals ---------------------------------------------------------------
+
+  /** Ask once about each waiting whisper. */
+  private askAboutWhisper(world: WorldState, id: VillagerId): void {
+    const whisper = pendingWhisper(world, id)
+    if (!whisper) return
+    const key = whisperKey(whisper)
+    if (this.asked[id]?.key === key) return
+    this.asked[id] = { key, waiting: true }
+    const prompt = whisperPrompt(world, id, whisper)
+    this.enqueue('whisper', id, null, world, prompt, undefined, whisper)
+  }
+
+  /** No answer is coming for this job: let the rules decide its whisper. */
+  private giveUp(job: Job): void {
+    const asked = this.asked[job.villager]
+    if (job.whisper && asked?.key === whisperKey(job.whisper)) asked.waiting = false
+  }
 
   /** Who, if anyone, among the AI villagers would speak at this moment, and to whom. */
   private speechIn(e: LogEntry): Speech | null {
@@ -367,6 +444,7 @@ export class Coprocessor {
   }
 
   private names(): string {
+    if (this.options.villagers.length === VILLAGER_IDS.length) return 'all six villagers'
     const names = this.options.villagers.map((id) => CAST[id].name)
     return names.length > 1
       ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
@@ -377,6 +455,7 @@ export class Coprocessor {
     this.state = 'down'
     this.message = message
     this.queue = []
+    this.asked = {}
     this.retryAtTick = this.lastTick + this.options.retryAfterHours
   }
 
@@ -387,10 +466,12 @@ export class Coprocessor {
     world: WorldState,
     prompt: Prompt,
     forDay?: number,
-  ): void {
-    if (this.callsToday + this.queue.length >= this.options.capPerDay) {
-      this.message = `Daily AI limit reached (${this.options.capPerDay} calls). Rules carry on until tomorrow.`
-      return
+    whisper: Whisper | null = null,
+  ): boolean {
+    if (this.callsToday + this.queue.length >= this.cap) {
+      const asked = this.asked[villager]
+      if (kind === 'whisper' && asked) asked.waiting = false
+      return false
     }
     const clock = clockAt(world.tick)
     const record: CallRecord = {
@@ -403,18 +484,43 @@ export class Coprocessor {
       attempts: 0,
       ms: 0,
       applied: null,
+      answer: '',
     }
     // `day` is the day the answer is meant for: tomorrow, for a plan asked in the evening.
     const day = forDay ?? clock.day
-    this.queue.push({ kind, villager, to, tick: world.tick, day, prompt, record })
+    this.queue.push({ kind, villager, to, tick: world.tick, day, prompt, record, whisper })
     // Most important first; ties keep arrival order (sort is stable).
     this.queue.sort((a, b) => PRIORITY[a.kind] - PRIORITY[b.kind])
     while (this.queue.length > this.options.maxQueue) {
       const dropped = this.queue.pop()
       if (!dropped) break
       dropped.record.note = 'dropped: too many waiting'
+      this.giveUp(dropped)
       this.log(dropped.record)
     }
+    return true
+  }
+
+  private statusMessage(): string {
+    if (this.state !== 'ready') return this.message
+    if (this.paused) return 'Local AI is paused. Villagers are using their rules.'
+    if (this.callsToday >= this.cap)
+      return `Daily AI limit reached (${this.cap} calls). Rules carry on until tomorrow.`
+    return this.message
+  }
+
+  /** Empty the queue, so that what was dropped can be asked again later. */
+  private dropQueue(note: string): void {
+    for (const job of this.queue) {
+      job.record.note = note
+      this.log(job.record)
+      if (job.kind === 'plan') delete this.planned[job.villager]
+      if (job.kind === 'reflect') delete this.reflected[job.villager]
+      if (job.kind === 'whisper') delete this.asked[job.villager]
+      if (job.kind === 'talk') this.talksToday = Math.max(0, this.talksToday - 1)
+    }
+    this.queue = []
+    this.wake()
   }
 
   private log(record: CallRecord): void {
@@ -423,7 +529,7 @@ export class Coprocessor {
   }
 
   private pump(): void {
-    if (this.running || this.state !== 'ready') {
+    if (this.running || this.state !== 'ready' || this.paused) {
       this.wake()
       return
     }
@@ -432,11 +538,9 @@ export class Coprocessor {
       this.wake()
       return
     }
-    if (this.callsToday >= this.options.capPerDay) {
-      job.record.note = 'dropped: daily limit reached'
-      this.log(job.record)
-      this.queue = []
-      this.wake()
+    if (this.callsToday >= this.cap) {
+      this.queue.unshift(job)
+      this.dropQueue('dropped: daily limit reached')
       return
     }
 
@@ -458,11 +562,13 @@ export class Coprocessor {
           this.failures = 0
           job.record.ok = true
           job.record.note = 'answered'
+          job.record.answer = JSON.stringify(result.value).slice(0, MAX_ANSWER_LOGGED)
           this.log(job.record)
           this.answers.push({ job, value: result.value, generation })
         } else {
           job.record.note = result.reason
           this.log(job.record)
+          this.giveUp(job)
           this.failures++
           if (this.failures >= this.options.maxFailures) {
             this.goDown(
@@ -495,7 +601,10 @@ export class Coprocessor {
       }
       const outcome = this.applyOne(world, job, value, today)
       job.record.applied = outcome.ok
-      if (!outcome.ok) job.record.note = outcome.reason
+      if (!outcome.ok) {
+        job.record.note = outcome.reason
+        this.giveUp(job)
+      }
     }
   }
 
@@ -506,6 +615,13 @@ export class Coprocessor {
     today: number,
   ): MindResult {
     switch (job.kind) {
+      case 'whisper': {
+        const pending = pendingWhisper(world, job.villager)
+        if (!pending || !job.whisper || whisperKey(pending) !== whisperKey(job.whisper))
+          return { ok: false, reason: 'too late: already decided' }
+        const decision = parseWhisper(value, job.villager, pending.text)
+        return resolveWhisper(world, job.villager, decision)
+      }
       case 'plan':
         // A plan belongs to one day; setPlan would stamp it with the wrong one.
         if (job.day !== today) return { ok: false, reason: 'too late: the day changed' }
@@ -516,7 +632,7 @@ export class Coprocessor {
         return recordSaid(world, job.villager, job.to, parseConversation(value).say)
       case 'reflect':
         if (today - job.day > 1) return { ok: false, reason: 'too late: the day is over' }
-        return addReflection(world, job.villager, parseReflection(value))
+        return addReflection(world, job.villager, parseReflection(value), job.day)
     }
   }
 }

@@ -10,6 +10,7 @@
  * in the controls changes, never 60 times a second.
  */
 
+import { decideWhispersByRule } from '../brains/rule-brain.ts'
 import { allRuleBrains, runHourSync, type BrainMap } from '../brains/runner.ts'
 import type { SyncBrain } from '../brains/brain.ts'
 import {
@@ -20,14 +21,18 @@ import {
   type LogEntry,
   type VillagerId,
   type WorldState,
+  sendWhisper,
+  triggerEvent,
+  type MindResult,
 } from '../engine/index.ts'
 import { positionOf, type Point } from '../render/layout.ts'
-import { describe } from './happenings.ts'
+import { describe, whisperThought } from './happenings.ts'
 
 /** A fresh random seed for a new island (UI only; the engine never uses Math.random). */
 export const randomSeed = () => Math.floor(Math.random() * 1_000_000) + 1
 
-export const SPEEDS = [1, 2, 5, 20] as const
+/** 0.5x exists for Local AI: six model-driven villagers need the slower day. */
+export const SPEEDS = [0.5, 1, 2, 5, 20] as const
 export type Speed = (typeof SPEEDS)[number]
 
 /** Never run more than this many hours in one frame (e.g. after a hidden tab). */
@@ -48,6 +53,8 @@ export interface Thought {
   text: string
   /** Real time (controller ms) when it appeared. */
   atMs: number
+  /** Stays up for its full time, instead of giving way to the next hour's thought. */
+  held?: boolean
 }
 
 export interface Happening {
@@ -64,6 +71,8 @@ export interface Happening {
 export interface MindsHook {
   beforeHour(world: WorldState): void
   afterHour(world: WorldState, entries: readonly LogEntry[]): void
+  /** Whether it will decide about this villager's waiting whisper. */
+  handlesWhisper(id: VillagerId, world: WorldState): boolean
   /** The island changed: drop anything that belonged to the old one. */
   forget(): void
 }
@@ -195,6 +204,22 @@ export class SimulationController {
     this.hoursPassed()
   }
 
+  /** The owner whispers to a villager. They decide on a later island hour. */
+  whisper(to: VillagerId, text: string): MindResult {
+    const result = sendWhisper(this.world, to, text)
+    if (result.ok) this.hoursPassed()
+    return result
+  }
+
+  /** The owner starts an event now. False if that kind is already happening. */
+  startEvent(kind: EventKind): boolean {
+    const before = this.world.log.length
+    if (!triggerEvent(this.world, kind, undefined, true)) return false
+    this.tellHappenings(this.world.log.slice(before))
+    this.hoursPassed()
+    return true
+  }
+
   /** Open (or, with null, close) the inspector for a villager. */
   select(id: VillagerId | null): void {
     if (id === this.selected) return
@@ -241,17 +266,30 @@ export class SimulationController {
 
   private runOneHour(): void {
     this.previous = this.positions()
+    const before = this.world.log.length
     // Answers that arrived since the last hour are applied now, before anyone decides.
     this.minds?.beforeHour(this.world)
+    decideWhispersByRule(this.world, (id) => this.minds?.handlesWhisper(id, this.world) ?? false)
+    const settled = this.world.log.slice(before)
     const { decisions, entries } = runHourSync(this.world, this.brains)
     this.minds?.afterHour(this.world, entries)
     for (const id of VILLAGER_IDS) {
       const d = decisions[id]
       const quiet = d?.action.type === 'idle' || d?.action.type === 'sleep'
-      if (d && !quiet && d.thought !== this.thoughts[id]?.text) {
+      const held = this.thoughts[id]?.held && this.visibleThought(id) !== null
+      if (d && !quiet && !held && d.thought !== this.thoughts[id]?.text) {
         this.thoughts[id] = { text: d.thought, atMs: this.elapsedMs }
       }
     }
+    for (const entry of settled) {
+      if (entry.type !== 'whisper-decided') continue
+      const text = whisperThought(entry)
+      this.thoughts[entry.villager] = { text, atMs: this.elapsedMs, held: true }
+    }
+    this.tellHappenings([...settled, ...entries])
+  }
+
+  private tellHappenings(entries: readonly LogEntry[]): void {
     for (const entry of entries) {
       const text = describe(entry)
       if (text) this.happenings.unshift({ id: this.nextHappeningId++, tick: entry.tick, text })

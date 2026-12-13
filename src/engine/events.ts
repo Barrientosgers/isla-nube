@@ -2,14 +2,14 @@
  * Random events: storms, droughts, glowing stones and strangers.
  *
  * At each new day the world rolls (with its seeded RNG) for at most one new
- * event. `triggerEvent` is also the hook the Storyteller role will use later.
+ * event. `triggerEvent` is also the hook for the Storyteller (the island's owner).
  */
 
 import { record } from './log.ts'
 import { chance, randInt } from './rng.ts'
 import type { Season } from './time.ts'
 import { HOURS_PER_DAY } from './time.ts'
-import type { EventKind, WorldState } from './world.ts'
+import type { ActiveEvent, EventKind, WorldState } from './world.ts'
 
 export const EVENT_KINDS: readonly EventKind[] = ['storm', 'drought', 'glowing-stones', 'stranger']
 
@@ -59,8 +59,14 @@ export function isEventActive(world: WorldState, kind: EventKind): boolean {
 /**
  * Start an event now. Returns false if the same kind is already happening.
  * `days` overrides the random duration (used by tests and the Storyteller).
+ * `byOwner` marks it in the log as the owner's doing.
  */
-export function triggerEvent(world: WorldState, kind: EventKind, days?: number): boolean {
+export function triggerEvent(
+  world: WorldState,
+  kind: EventKind,
+  days?: number,
+  byOwner = false,
+): boolean {
   if (isEventActive(world, kind)) return false
   const [min, max] = EVENTS[kind].days
   const duration = days ?? (max === 0 ? 0 : randInt(world.rng, min, max))
@@ -70,8 +76,12 @@ export function triggerEvent(world: WorldState, kind: EventKind, days?: number):
     const quarry = world.places.quarry.stock
     quarry.stone = (quarry.stone ?? 0) + GLOWING_STONE_BONUS
   }
-  if (duration > 0) world.activeEvents.push({ kind, startedTick: world.tick, endsTick })
-  record(world, { type: 'event-started', event: kind, endsTick })
+  if (duration > 0) {
+    const active: ActiveEvent = { kind, startedTick: world.tick, endsTick }
+    if (byOwner) active.owner = true
+    world.activeEvents.push(active)
+  }
+  record(world, { type: 'event-started', event: kind, endsTick }, byOwner)
   return true
 }
 
@@ -91,5 +101,5 @@ export function expireEvents(world: WorldState): void {
   const ended = world.activeEvents.filter((e) => e.endsTick <= world.tick)
   if (ended.length === 0) return
   world.activeEvents = world.activeEvents.filter((e) => e.endsTick > world.tick)
-  for (const e of ended) record(world, { type: 'event-ended', event: e.kind })
+  for (const e of ended) record(world, { type: 'event-ended', event: e.kind }, e.owner)
 }
