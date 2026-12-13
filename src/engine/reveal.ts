@@ -53,7 +53,7 @@ const LINES: Record<VillagerId, Record<Exclude<Reaction, 'puzzled'>, string>> = 
   },
   gizmo: {
     joy: 'I knew the readings pointed at you! Look, look at my notes.',
-    awe: 'Oh. Oh! Could you explain how you did the rain?',
+    awe: 'Oh. Oh! Could you explain how you do it?',
     doubt: 'Interesting claim. I would want to run a test.',
   },
 }

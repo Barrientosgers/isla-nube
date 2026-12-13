@@ -4,6 +4,7 @@ import { ruleReply } from '../brains/creator-talk.ts'
 import { reflectionPrompt, visitorPrompt } from '../brains/prompts.ts'
 import { createSave, parseSave } from '../storage/save-format.ts'
 import { performMiracle } from './miracles.ts'
+import { addReflection, recallableMemories, recordSaid, setPlan } from './minds.ts'
 import { revealVisitor } from './reveal.ts'
 import { put, testWorld } from './test-utils.ts'
 import { arriveVisitor, leaveVisitor, visitorTalk } from './visitor.ts'
@@ -69,5 +70,19 @@ describe('the reveal', () => {
       JSON.parse(JSON.stringify(createSave(world, { speed: 1 }, 0))) as unknown,
     )
     expect(parsed.ok && parsed.save.world.revelation).toEqual(world.revelation)
+  })
+
+  it('marks everything villagers think and say afterwards as the owner’s doing', () => {
+    const world = joined()
+    addReflection(world, 'mei', 'A quiet day.')
+    expect(world.log.at(-1)?.owner).toBeUndefined()
+    revealVisitor(world)
+    addReflection(world, 'mei', 'Pip says they made the island.')
+    expect(world.log.at(-1)?.owner).toBe(true)
+    recordSaid(world, 'mei', 'coco', 'Did you hear Pip?')
+    expect(world.log.at(-1)?.owner).toBe(true)
+    setPlan(world, 'mei', { focus: 'socialize', why: 'Ask Pip more.' })
+    expect(world.log.at(-1)?.owner).toBe(true)
+    expect(recallableMemories(world, 'mei')).toHaveLength(2)
   })
 })
