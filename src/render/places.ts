@@ -249,6 +249,8 @@ function village(f: Frame, world: WorldState): void {
     }
   })
 
+  drawSacred(f, world)
+
   const fire = world.structures.find((s) => s.kind === 'fire')
   if (fire) {
     const p = at(f, structurePoint('fire', 0))
@@ -268,6 +270,38 @@ function village(f: Frame, world: WorldState): void {
     ctx.moveTo(p.x - px(f, 1.2), p.y + px(f, 0.3))
     ctx.lineTo(p.x + px(f, 1.2), p.y - px(f, 0.3))
     ctx.stroke()
+  }
+}
+
+/** The shrine (a standing stone) and the church (a hall with a tall spire). */
+function drawSacred(f: Frame, world: WorldState): void {
+  const { ctx } = f
+  for (const s of world.structures) {
+    if (s.kind !== 'shrine' && s.kind !== 'church') continue
+    const p = at(f, structurePoint(s.kind, 0))
+    // Half see-through while it is being built, growing with the work.
+    const done = s.complete ? 1 : 0.25 + 0.5 * Math.min(1, s.progress / BUILD_COSTS[s.kind].hours)
+    ctx.globalAlpha = done
+    if (s.kind === 'shrine') {
+      ctx.fillStyle = '#a9abb3'
+      ctx.fillRect(p.x - px(f, 0.8), p.y - px(f, 3.4), px(f, 1.6), px(f, 3.4))
+      circle(ctx, p.x, p.y - px(f, 4.2), px(f, 0.9), '#ffe9a8')
+    } else {
+      ctx.fillStyle = '#e4dccb'
+      ctx.fillRect(p.x - px(f, 4), p.y - px(f, 4.5), px(f, 8), px(f, 4.5))
+      ctx.fillRect(p.x - px(f, 1.4), p.y - px(f, 8), px(f, 2.8), px(f, 4))
+      ctx.beginPath()
+      ctx.moveTo(p.x - px(f, 2), p.y - px(f, 8))
+      ctx.lineTo(p.x, p.y - px(f, 12))
+      ctx.lineTo(p.x + px(f, 2), p.y - px(f, 8))
+      ctx.closePath()
+      ctx.fillStyle = '#4b5f8f'
+      ctx.fill()
+      circle(ctx, p.x, p.y - px(f, 12.4), px(f, 0.7), '#ffe9a8')
+      ctx.fillStyle = '#5a3b22'
+      ctx.fillRect(p.x - px(f, 1), p.y - px(f, 2.6), px(f, 2), px(f, 2.6))
+    }
+    ctx.globalAlpha = 1
   }
 }
 

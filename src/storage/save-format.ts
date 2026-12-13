@@ -12,11 +12,19 @@
  */
 
 import {
+  BUILD_COSTS,
+  COMMAND_KINDS,
   compactLog,
   diaryDay,
+  emptyFaith,
   emptyMinds,
   FOCUS_KINDS,
+  OBEDIENCE_KINDS,
   PLACE_IDS,
+  PRAYER_NEEDS,
+  PRAYER_STATES,
+  PROPHECY_KINDS,
+  PROPHECY_STATES,
   RESOURCE_KINDS,
   VILLAGER_IDS,
   WORLD_VERSION,
@@ -24,7 +32,7 @@ import {
 } from '../engine/index.ts'
 
 export const SAVE_FORMAT = 'isla-nube-save'
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 export interface SaveSettings {
   /** Simulation speed when the island was saved (1 = one island hour per second). */
@@ -70,6 +78,12 @@ const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<strin
     world: isRecord(save.world)
       ? { ...save.world, version: 3, minds: withWhispers(save.world.minds) }
       : save.world,
+  }),
+  // Version 4 added faith. Nobody had acted as the Creator yet.
+  3: (save) => ({
+    ...save,
+    version: 4,
+    world: isRecord(save.world) ? { ...save.world, version: 4, faith: emptyFaith() } : save.world,
   }),
 }
 
@@ -173,6 +187,8 @@ function worldProblem(world: unknown): string | null {
     if (!Array.isArray(mind.whispers) || !mind.whispers.every(isWhisper)) return `whispers to ${id}`
   }
 
+  if (!isFaith(world.faith)) return 'faith'
+
   if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
   if (!Array.isArray(world.activeEvents) || !world.activeEvents.every(isRecord)) return 'events'
 
@@ -218,12 +234,60 @@ function isStructure(value: unknown): boolean {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
-    (value.kind === 'house' || value.kind === 'fire') &&
+    typeof value.kind === 'string' &&
+    Object.hasOwn(BUILD_COSTS, value.kind) &&
     isPlace(value.place) &&
     isFiniteNumber(value.progress) &&
     typeof value.complete === 'boolean' &&
     Array.isArray(value.builders) &&
     Array.isArray(value.residents)
+  )
+}
+
+function isFaith(value: unknown): boolean {
+  if (!isRecord(value) || !isRecord(value.levels) || !isRecord(value.lastMiracle)) return false
+  const { levels } = value
+  return (
+    VILLAGER_IDS.every((id) => isFiniteNumber(levels[id])) &&
+    (value.lastActTick === null || isInt(value.lastActTick)) &&
+    Object.values(value.lastMiracle).every(isInt) &&
+    Array.isArray(value.prayers) &&
+    value.prayers.every(isPrayer) &&
+    Array.isArray(value.prophecies) &&
+    value.prophecies.every(isProphecy) &&
+    isCommandment(value.commandment) &&
+    (OBEDIENCE_KINDS as readonly unknown[]).includes(value.obedience)
+  )
+}
+
+function isPrayer(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isInt(value.tick) &&
+    (VILLAGER_IDS as readonly unknown[]).includes(value.from) &&
+    (PRAYER_NEEDS as readonly unknown[]).includes(value.need) &&
+    (PRAYER_STATES as readonly unknown[]).includes(value.state) &&
+    typeof value.text === 'string'
+  )
+}
+
+function isProphecy(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isInt(value.tick) &&
+    isInt(value.deadline) &&
+    (PROPHECY_KINDS as readonly unknown[]).includes(value.kind) &&
+    (PROPHECY_STATES as readonly unknown[]).includes(value.state)
+  )
+}
+
+function isCommandment(value: unknown): boolean {
+  if (value === null) return true
+  return (
+    isRecord(value) &&
+    isInt(value.tick) &&
+    isInt(value.until) &&
+    (COMMAND_KINDS as readonly unknown[]).includes(value.kind)
   )
 }
 

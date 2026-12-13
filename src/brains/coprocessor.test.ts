@@ -40,6 +40,9 @@ function fakeClient(opts: { health?: Health; fail?: boolean; plan?: unknown } = 
       if (system.includes('"believe"')) {
         return { ok: true, attempts: 1, value: { believe: 'yes', tell: 'Mei', about: 'Bruno' } }
       }
+      if (system.includes('"opening"')) {
+        return { ok: true, attempts: 1, value: { opening: 'Creator, all is well.' } }
+      }
       if (system.includes('"focus"')) {
         return {
           ok: true,
@@ -740,5 +743,21 @@ describe('budget controls', () => {
     co.beforeHour(world)
     await co.idle()
     expect(co.calls[0]?.answer).toContain('"focus":"socialize"')
+  })
+})
+
+describe('the angel', () => {
+  it('words a report only when the model is free to, and logs the call', async () => {
+    const co = await readyCo(fakeClient().client)
+    expect(await co.narrate('troubled', 30)).toBe('Creator, all is well.')
+    expect(co.calls.at(-1)).toMatchObject({ kind: 'angel', villager: 'angel', applied: true })
+    expect(co.status().callsToday).toBe(1)
+
+    co.setPaused(true)
+    expect(await co.narrate('quiet', 30)).toBeNull()
+    co.setPaused(false)
+    co.setCap(1)
+    expect(await co.narrate('quiet', 30)).toBeNull()
+    expect(await new Coprocessor(fakeClient().client).narrate('quiet', 30)).toBeNull()
   })
 })

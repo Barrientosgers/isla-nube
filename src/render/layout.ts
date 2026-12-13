@@ -70,6 +70,8 @@ const HOUSE_PLOTS: Point[] = [
 export function structurePoint(kind: StructureKind, index: number): Point {
   const village = placePoint('village')
   if (kind === 'fire') return { x: village.x, y: village.y + 1 }
+  if (kind === 'shrine') return { x: village.x + 6, y: village.y - 8 }
+  if (kind === 'church') return { x: village.x + 12, y: village.y - 11 }
   const plot = HOUSE_PLOTS[index % HOUSE_PLOTS.length]
   // Beyond the first ring, push further out.
   const ring = 1 + Math.floor(index / HOUSE_PLOTS.length) * 0.6

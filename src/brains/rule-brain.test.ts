@@ -12,6 +12,11 @@ import {
   type WorldState,
   sendWhisper,
   pendingWhisper,
+  command,
+  setObedience,
+  obeyedCommandment,
+  OBEY_FAITH,
+  COMMAND_DAYS,
 } from '../engine/index.ts'
 import { observe, type Brain } from './brain.ts'
 import {
@@ -275,5 +280,54 @@ describe('whispers on rules', () => {
     sendWhisper(world, 'mei', 'x')
     decideWhispersByRule(world, () => true)
     expect(pendingWhisper(world, 'mei')).not.toBeNull()
+  })
+})
+
+describe('commandments', () => {
+  const at = (obedience: 'devoted' | 'faithful' | 'free') => {
+    const world = createWorld(1)
+    setObedience(world, obedience)
+    return world
+  }
+  const obeyers = (world: ReturnType<typeof createWorld>) =>
+    VILLAGER_IDS.filter((id) => obeyedCommandment(world, id))
+
+  it('is obeyed by everyone, the cautious or only believers, by the setting', () => {
+    const devoted = at('devoted')
+    command(devoted, 'rest')
+    expect(obeyers(devoted)).toHaveLength(6)
+
+    const faithful = at('faithful')
+    command(faithful, 'rest')
+    expect(obeyers(faithful)).toHaveLength(0)
+    faithful.stockpile.food = 20
+    expect(obeyers(faithful)).toHaveLength(6)
+
+    const free = at('free')
+    free.faith.levels.mei = OBEY_FAITH
+    command(free, 'build')
+    expect(obeyers(free)).toStrictEqual(['mei'])
+    expect(free.log.at(-1)).toMatchObject({ type: 'commanded', obey: ['mei'], owner: true })
+  })
+
+  it('runs out', () => {
+    const world = at('devoted')
+    command(world, 'build')
+    world.tick += COMMAND_DAYS * 24
+    expect(obeyers(world)).toHaveLength(0)
+  })
+
+  it('changes what an obedient villager does, but not a starving one', () => {
+    const world = at('devoted')
+    world.villagers.mei.needs = { food: 90, warmth: 90, happiness: 60, energy: 80 }
+    const before = decideByRules(observe(world, 'mei'))
+    command(world, 'rest')
+    const after = decideByRules(observe(world, 'mei'))
+    expect(before.action.type).not.toBe('sleep')
+    expect(after.action.type).toBe('sleep')
+    expect(after.thought).toContain('The Creator asked.')
+
+    world.villagers.mei.needs.food = 10
+    expect(decideByRules(observe(world, 'mei')).action.type).not.toBe('sleep')
   })
 })

@@ -264,6 +264,7 @@ describe('SimulationController.attachMinds', () => {
           entriesSeen = entries
         },
         handlesWhisper: () => false,
+        narrate: () => Promise.resolve(null),
         forget: () => calls.push('forget'),
       },
     }
@@ -353,5 +354,23 @@ describe('a decided whisper', () => {
     )
     c.stepHour()
     expect(c.visibleThought('mei')).toBe(bubble)
+  })
+})
+
+describe('god powers', () => {
+  it('act at once, show in the ticker, and say when they cannot', () => {
+    const c = new SimulationController(1)
+    let published = 0
+    c.subscribe(() => published++)
+    expect(c.miracle('rain')).toBe(false)
+    expect(published).toBe(0)
+
+    expect(c.miracle('lightning')).toBe(true)
+    expect(c.prophesy('stranger')).toBe(true)
+    expect(c.command('gather')).toBe(true)
+    c.setObedience('devoted')
+    expect(published).toBe(4)
+    expect(c.world.faith.obedience).toBe('devoted')
+    expect(c.getSnapshot().happenings).toHaveLength(3)
   })
 })

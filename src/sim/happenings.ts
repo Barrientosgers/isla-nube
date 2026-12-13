@@ -6,9 +6,11 @@
 
 import {
   CAST,
+  COMMANDMENTS,
   EVENTS,
   INVENTIONS,
   PLACES,
+  PROPHECIES,
   type LogEntry,
   type VillagerId,
 } from '../engine/index.ts'
@@ -22,16 +24,24 @@ const list = (ids: VillagerId[]) => {
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
+const BUILDING = {
+  house: 'a house',
+  fire: 'the village fire',
+  shrine: 'a shrine',
+  church: 'a church',
+}
+
+const PRAYED_FOR = { food: 'food', rain: 'rain', calm: 'the storm to stop' }
+
 export function describe(entry: LogEntry): string | null {
   switch (entry.type) {
     case 'structure-started':
-      return entry.kind === 'house'
-        ? `${name(entry.by)} starts building a house.`
-        : `${name(entry.by)} starts building the village fire.`
+      return `${name(entry.by)} starts building ${BUILDING[entry.kind]}.`
     case 'structure-completed':
-      return entry.kind === 'house'
-        ? `A new house stands in the Village, built by ${list(entry.builders)}.`
-        : `The village fire is lit for the first time.`
+      if (entry.kind === 'house')
+        return `A new house stands in the Village, built by ${list(entry.builders)}.`
+      if (entry.kind === 'fire') return `The village fire is lit for the first time.`
+      return `The ${entry.kind} stands, built by ${list(entry.builders)}.`
     case 'performance':
       return entry.festival
         ? `Festival! ${name(entry.by)} performs for ${entry.audience.length} villagers.`
@@ -50,6 +60,33 @@ export function describe(entry: LogEntry): string | null {
     }
     case 'event-started':
       return `${EVENTS[entry.event].name}: ${EVENTS[entry.event].description}`
+    case 'miracle':
+      return {
+        rain: 'A miracle: rain falls on the parched island.',
+        harvest: 'A miracle: the berry bushes are suddenly heavy with fruit.',
+        calm: 'A miracle: the storm stops all at once.',
+        lightning: 'Lightning strikes out of nowhere, and wood burns.',
+      }[entry.miracle]
+    case 'gathering': {
+      const led = entry.leader ? `, led by ${name(entry.leader)}` : ''
+      return `${list(entry.attendees)} gather at the church${led}.`
+    }
+    case 'commanded': {
+      const heeded = entry.obey.length === 0 ? 'Nobody heeds it' : `${list(entry.obey)} will obey`
+      return `A commandment: “${COMMANDMENTS[entry.command]}” ${heeded}.`
+    }
+    case 'prophesied':
+      return `A voice over the island: “${PROPHECIES[entry.prophecy].words}”`
+    case 'prophecy-fulfilled':
+      return `The prophecy came true: “${PROPHECIES[entry.prophecy].words}”`
+    case 'prophecy-broken':
+      return `The prophecy failed: “${PROPHECIES[entry.prophecy].words}”`
+    case 'prayed':
+      return `${name(entry.villager)} prays for ${PRAYED_FOR[entry.need]}.`
+    case 'prayer-answered':
+      return `${name(entry.villager)}'s prayer for ${PRAYED_FOR[entry.need]} is answered.`
+    case 'prayer-unanswered':
+      return `${name(entry.villager)}'s prayer for ${PRAYED_FOR[entry.need]} went unanswered.`
     case 'whisper-decided': {
       // Only in the owner's build: the public site has no whispers.
       let text = `${name(entry.villager)} ${entry.believed ? 'believes' : 'doubts'} a whisper`

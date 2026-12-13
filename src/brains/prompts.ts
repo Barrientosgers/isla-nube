@@ -24,6 +24,13 @@ import {
   type VillagerId,
   type WorldState,
   recallableMemories,
+  freshPrayer,
+  isBeliever,
+  priest,
+  activeCommandment,
+  obeyedCommandment,
+  COMMANDMENTS,
+  PROPHECIES,
   namedIn,
   HOURS_PER_DAY,
   WHISPER_DROP,
@@ -82,6 +89,17 @@ function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief'
     `You carry: ${inv.food} food, ${inv.wood} wood, ${inv.stone} stone, ${inv.shells} shells.`,
   )
   if (obs.events.length > 0) lines.push(`Happening on the island: ${obs.events.join(', ')}.`)
+  if (isBeliever(world, self.id)) lines.push('You believe in the unseen Creator.')
+  if (priest(world) === self.id)
+    lines.push("You are the priest of the island's church, and speak of the Creator.")
+  const order = activeCommandment(world)
+  if (order) {
+    const heeds = obeyedCommandment(world, self.id) ? 'You mean to obey.' : 'You will not obey.'
+    lines.push(`The Creator has commanded: "${COMMANDMENTS[order.kind]}" ${heeds}`)
+  }
+  for (const p of world.faith.prophecies)
+    if (p.state === 'open')
+      lines.push(`A voice all heard has foretold: "${PROPHECIES[p.kind].words}"`)
 
   const memories = recallableMemories(world, self.id).slice(-RECENT_MEMORIES)
   if (memories.length > 0) lines.push(`From your diary: ${memories.map((m) => m.text).join(' | ')}`)
@@ -158,6 +176,9 @@ export function conversationPrompt(
       ? ` They carry ${other.inventory.food} food and look ${other.food < 35 ? 'hungry' : 'well'}.`
       : '') +
     occasionLine(occasion, name(to)) +
+    (occasion.kind === 'performance' && isBeliever(world, from)
+      ? ' You may thank the Creator in your song.'
+      : '') +
     `\nWhat do you say to ${name(to)}?`
   return { system, user }
 }
@@ -206,13 +227,21 @@ export function planPrompt(
  */
 export function reflectionPrompt(world: WorldState, id: VillagerId, events: string[]): Prompt {
   const obs = observe(world, id)
+  const prayer = freshPrayer(world, id)
   const system =
     `${persona(obs)} ` +
-    'Reply with one JSON object and nothing else, with exactly one key: ' +
+    'Reply with one JSON object and nothing else, with exactly ' +
+    (prayer ? 'these keys: ' : 'one key: ') +
     '"reflection" (two short sentences in your own voice: what mattered today, and what you will remember about whom). ' +
+    (prayer
+      ? '"prayer" (one short sentence you pray to the unseen Creator, asking for what you need). '
+      : '') +
     `Write only about what happened today, in fresh words. ${NO_STATS}`
   const today = events.length > 0 ? events.slice(-12).join('\n') : 'Nothing much happened.'
-  const user = `${situation(world, obs, 'brief')}\nToday:\n${today}\nWrite your diary entry.`
+  const ask = prayer
+    ? `You prayed tonight for ${prayer.need === 'calm' ? 'the storm to stop' : prayer.need}. Write your diary entry and your prayer.`
+    : 'Write your diary entry.'
+  const user = `${situation(world, obs, 'brief')}\nToday:\n${today}\n${ask}`
   return { system, user }
 }
 
@@ -244,6 +273,24 @@ export function whisperPrompt(world: WorldState, id: VillagerId, whisper: Whispe
     .map((o) => `To you, ${CAST[o].name} is ${feelingWord(world.relationships[id][o] ?? 0)}.`)
     .join(' ')
   const user = `${situation(world, obs)}\n${source}: "${whisper.text}"\n${feelings}\nWhat do you do with it?`
+  return { system, user }
+}
+
+/** How things stand on the island, in one word the angel can speak to. */
+export type Mood = 'quiet' | 'eventful' | 'troubled'
+
+/**
+ * The angel's greeting before a report. It is told only the mood, never the
+ * facts: given them, the model got them wrong (it called a storm over while it
+ * was still blowing). The facts are shown from the log instead.
+ */
+export function angelPrompt(mood: Mood): Prompt {
+  const system =
+    'You are an angel who watches over an island and reports to its Creator. ' +
+    'Reply with one JSON object and nothing else, with exactly one key: ' +
+    '"opening" (one short, warm sentence of greeting before your report). ' +
+    'Do not mention any names, events, weather or numbers.'
+  const user = `The days have been ${mood}. Write your greeting.`
   return { system, user }
 }
 

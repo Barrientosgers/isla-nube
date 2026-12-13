@@ -28,6 +28,7 @@ export function importance(entry: LogEntry): number {
     case 'invention':
       return 90
     case 'structure-completed':
+      if (entry.kind === 'church') return 85
       return entry.kind === 'house' ? 80 : 60
     case 'performance':
       return entry.festival ? 70 : 0

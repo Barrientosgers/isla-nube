@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { tickAtStartOfDay, type LogEntry } from '../engine/index.ts'
+import {
+  createWorld,
+  recordSaid,
+  tickAtStartOfDay,
+  triggerEvent,
+  type LogEntry,
+} from '../engine/index.ts'
+import { angelReport, reportMailLink, reportSections } from './angel.ts'
 import { byImportance, chronological, importance, newsItems } from './news.ts'
 
 const at = (day: number, hour = 12) => tickAtStartOfDay(day) + hour
@@ -63,5 +70,47 @@ describe('newsItems', () => {
 
   it('returns nothing for a quiet stretch', () => {
     expect(newsItems([])).toStrictEqual([])
+  })
+})
+
+describe('the angel\u2019s report', () => {
+  it('is quiet on a new island', () => {
+    const report = angelReport(createWorld(1))
+    expect(report).toStrictEqual({ day: 1, news: [], unusual: [], gossip: [] })
+    expect(reportSections(report).map((s) => s.lines.length)).toStrictEqual([1, 1, 1])
+  })
+
+  it('picks recent news and troubles, and quotes gossip word for word', () => {
+    const world = createWorld(1)
+    world.tick = tickAtStartOfDay(5) + 12
+    world.log.push(
+      { tick: tickAtStartOfDay(1), type: 'summit-reached', villager: 'luma' },
+      { tick: tickAtStartOfDay(4), type: 'invention', by: 'gizmo', invention: 'clay-stove' },
+    )
+    world.villagers.mei.needs.food = 5
+    world.relationships.coco.gizmo = -10
+    recordSaid(world, 'coco', 'mei', 'Hello, friend.')
+    recordSaid(world, 'tavi', 'mei', 'Bruno hides shells, you know.')
+    recordSaid(world, 'bruno', 'mei', 'Nice day.')
+    const report = angelReport(world)
+    expect(report.news).toHaveLength(1)
+    expect(report.news[0]).toContain('Day 4')
+    expect(report.unusual).toContain('Mei is very hungry.')
+    expect(report.unusual).toContain('Coco has turned against Gizmo.')
+    expect(report.gossip[0]).toBe('Tavi to Mei: "Bruno hides shells, you know."')
+  })
+
+  it('says plainly that an event is still going on', () => {
+    const world = createWorld(1)
+    triggerEvent(world, 'drought', 3)
+    expect(angelReport(world).unusual).toContain('There is a drought.')
+  })
+
+  it('makes a mail link that is safe and not too long', () => {
+    const report = { day: 2, news: ['x'.repeat(5000)], unusual: [], gossip: [] }
+    const link = reportMailLink('me@example.com&bcc=x@y.z', report, 'Hello & welcome')
+    expect(link.startsWith('mailto:me%40example.com%26bcc%3Dx%40y.z?subject=')).toBe(true)
+    expect(link).toContain('Hello%20%26%20welcome')
+    expect(decodeURIComponent(link.split('&body=')[1]!).length).toBeLessThanOrEqual(1800)
   })
 })

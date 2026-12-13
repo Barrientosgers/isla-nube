@@ -207,3 +207,21 @@ describe('whisper prompts', () => {
     })
   })
 })
+
+describe('the diary with a prayer', () => {
+  it('asks for both only on an evening they prayed, within budget', () => {
+    const world = createWorld(1)
+    expect(reflectionPrompt(world, 'mei', []).system).not.toContain('"prayer"')
+    world.faith.prayers.push({
+      tick: world.tick,
+      from: 'mei',
+      need: 'rain',
+      text: 'x',
+      state: 'waiting',
+    })
+    const prompt = reflectionPrompt(world, 'mei', [])
+    expect(prompt.system).toContain('"prayer"')
+    expect(prompt.user).toContain('prayed tonight for rain')
+    expect(promptTokens(prompt)).toBeLessThan(PROMPT_BUDGET_TOKENS)
+  })
+})

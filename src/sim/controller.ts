@@ -22,10 +22,19 @@ import {
   type VillagerId,
   type WorldState,
   sendWhisper,
+  command,
+  performMiracle,
+  prophesy,
+  setObedience,
+  type CommandKind,
+  type MiracleKind,
+  type Obedience,
+  type ProphecyKind,
   triggerEvent,
   type MindResult,
 } from '../engine/index.ts'
 import { positionOf, type Point } from '../render/layout.ts'
+import type { Mood } from '../brains/prompts.ts'
 import { describe, whisperThought } from './happenings.ts'
 
 /** A fresh random seed for a new island (UI only; the engine never uses Math.random). */
@@ -73,6 +82,8 @@ export interface MindsHook {
   afterHour(world: WorldState, entries: readonly LogEntry[]): void
   /** Whether it will decide about this villager's waiting whisper. */
   handlesWhisper(id: VillagerId, world: WorldState): boolean
+  /** Words for the angel's report, or null if the model cannot give any. */
+  narrate(mood: Mood, tick: number): Promise<string | null>
   /** The island changed: drop anything that belonged to the old one. */
   forget(): void
 }
@@ -213,11 +224,26 @@ export class SimulationController {
 
   /** The owner starts an event now. False if that kind is already happening. */
   startEvent(kind: EventKind): boolean {
-    const before = this.world.log.length
-    if (!triggerEvent(this.world, kind, undefined, true)) return false
-    this.tellHappenings(this.world.log.slice(before))
-    this.hoursPassed()
-    return true
+    return this.actAsOwner((world) => triggerEvent(world, kind, undefined, true))
+  }
+
+  miracle(kind: MiracleKind): boolean {
+    return this.actAsOwner((world) => performMiracle(world, kind).ok)
+  }
+
+  prophesy(kind: ProphecyKind): boolean {
+    return this.actAsOwner((world) => prophesy(world, kind).ok)
+  }
+
+  command(kind: CommandKind): boolean {
+    return this.actAsOwner((world) => command(world, kind).ok)
+  }
+
+  setObedience(obedience: Obedience): void {
+    this.actAsOwner((world) => {
+      setObedience(world, obedience)
+      return true
+    })
   }
 
   /** Open (or, with null, close) the inspector for a villager. */
@@ -287,6 +313,20 @@ export class SimulationController {
       this.thoughts[entry.villager] = { text, atMs: this.elapsedMs, held: true }
     }
     this.tellHappenings([...settled, ...entries])
+  }
+
+  /** The angel's opening to a report, when Local AI is on. */
+  narrate(mood: Mood): Promise<string | null> {
+    return this.minds?.narrate(mood, this.world.tick) ?? Promise.resolve(null)
+  }
+
+  /** Do something to the island between hours, and show it at once if it worked. */
+  private actAsOwner(act: (world: WorldState) => boolean): boolean {
+    const before = this.world.log.length
+    if (!act(this.world)) return false
+    this.tellHappenings(this.world.log.slice(before))
+    this.hoursPassed()
+    return true
   }
 
   private tellHappenings(entries: readonly LogEntry[]): void {

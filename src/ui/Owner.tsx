@@ -11,6 +11,7 @@ import {
 } from '../engine/index.ts'
 import type { SimulationController } from '../sim/controller.ts'
 import { whisperReports, type WhisperReport } from '../sim/inspector.ts'
+import { God } from './God.tsx'
 
 /** How many of the latest whispers are listed. */
 const LISTED = 5
@@ -94,6 +95,8 @@ export function Owner({ controller }: { controller: SimulationController }) {
           </button>
         ))}
       </div>
+
+      <God controller={controller} />
     </details>
   )
 }

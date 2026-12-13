@@ -8,6 +8,7 @@
  * A brain can never create resources: it can only ask, and the engine decides.
  */
 
+import { isSacred, mayBuildSacred } from './worship.ts'
 import { CAST, VILLAGER_IDS, type VillagerId } from './cast.ts'
 import { isEventActive } from './events.ts'
 import { BREAKTHROUGHS_NEEDED, harvestBonus, nextInvention } from './inventions.ts'
@@ -78,6 +79,7 @@ export type RejectReason =
   | 'insufficient'
   | 'declined'
   | 'too-tired'
+  | 'no-faith'
   | 'crowded'
 
 /** Decides whether `to` accepts a trade proposed by `from`. */
@@ -141,7 +143,9 @@ export function parseAction(input: unknown): Action | null {
     case 'move':
       return isOneOf(PLACE_IDS, a.to) ? { type: 'move', to: a.to } : null
     case 'build':
-      return a.kind === 'house' || a.kind === 'fire' ? { type: 'build', kind: a.kind } : null
+      return isOneOf(Object.keys(BUILD_COSTS) as StructureKind[], a.kind)
+        ? { type: 'build', kind: a.kind }
+        : null
     case 'talk':
       return isOneOf(VILLAGER_IDS, a.with) ? { type: 'talk', with: a.with } : null
     case 'deposit':
@@ -271,10 +275,14 @@ export function resolveAction(
     case 'build': {
       if (v.location !== BUILD_PLACE) return reject(world, v, action, 'wrong-place')
       if (storm) return reject(world, v, action, 'storm')
+      const sacred = isSacred(action.kind)
+      if (isSacred(action.kind) && !mayBuildSacred(world, v.id, action.kind))
+        return reject(world, v, action, 'no-faith')
       const cost = BUILD_COSTS[action.kind]
       let site = unfinished(world, action.kind)
       if (!site) {
-        if (action.kind === 'fire' && world.structures.some((s) => s.kind === 'fire')) {
+        // Only houses are built more than once.
+        if (action.kind !== 'house' && world.structures.some((s) => s.kind === action.kind)) {
           return reject(world, v, action, 'already-built')
         }
         const spent = payFromPocketsThenStockpile(world, v, { wood: cost.wood, stone: cost.stone })
@@ -291,12 +299,11 @@ export function resolveAction(
           workersThisHour: 0,
         }
         world.structures.push(site)
-        record(world, {
-          type: 'structure-started',
-          structure: site.id,
-          kind: action.kind,
-          by: v.id,
-        })
+        record(
+          world,
+          { type: 'structure-started', structure: site.id, kind: action.kind, by: v.id },
+          sacred,
+        )
       }
       if (site.lastWorkTick !== world.tick) {
         site.lastWorkTick = world.tick
@@ -308,7 +315,7 @@ export function resolveAction(
       site.workersThisHour += 1
       site.progress += 1
       if (!site.builders.includes(v.id)) site.builders.push(v.id)
-      record(world, { type: 'action', villager: v.id, action })
+      record(world, { type: 'action', villager: v.id, action }, sacred)
       if (site.progress >= cost.hours) completeStructure(world, site)
       return
     }

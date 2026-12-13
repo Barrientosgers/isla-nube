@@ -580,6 +580,62 @@ input {
   color: var(--muted);
 }
 
+.faith {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.faith li {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr 2rem;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.faith meter {
+  width: 100%;
+}
+
+.owner .picker button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.report {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.report h4 {
+  margin: 0.5rem 0 0.2rem;
+  color: var(--text-strong);
+}
+
+.report ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.report label {
+  margin: 0.6rem 0 0.4rem;
+}
+
+.owner .report input {
+  width: 12rem;
+}
+
+.report a {
+  color: var(--accent);
+}
+
+.opening {
+  font-style: italic;
+}
+
 .plan {
   margin: 0.6rem 0 0;
   padding: 0.4rem 0.6rem;

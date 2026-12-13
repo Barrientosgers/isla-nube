@@ -12,6 +12,7 @@
 
 import {
   BUILD_COSTS,
+  GATHERING_HOUR,
   CAST,
   PLACES,
   VILLAGER_IDS,
@@ -46,6 +47,10 @@ interface Option {
 export const PLAN_BONUS = 0.3
 /** Extra bonus for talking or trading with the person named in the plan. */
 export const PLAN_TARGET_BONUS = 0.2
+/** How much a commandment nudges a villager who obeys it. Like a plan, needs come first. */
+export const COMMAND_BONUS = 0.4
+/** The hour a commanded celebration starts each day. */
+const FEAST_FROM_HOUR = 15
 
 /** The focus a resource belongs to: shells are earned to trade. */
 const focusOf = (r: ResourceKind): Focus => (r === 'shells' ? 'trade' : r)
@@ -211,7 +216,12 @@ export function decideByRules(obs: Observation): Decision {
               : 0
           : 0
       const fireMaterials = village.fire === 'none' && r === 'wood' ? 5 : 0
-      const target = STOCK_TARGETS[r][clock.season] + houseMaterials + fireMaterials
+      // Believers also save up for what they want to build for the Creator.
+      const sacred = obs.devotion.build
+      const sacredMaterials =
+        sacred && !obs.devotion.started && r !== 'food' ? BUILD_COSTS[sacred][r] : 0
+      const target =
+        STOCK_TARGETS[r][clock.season] + houseMaterials + fireMaterials + sacredMaterials
       return clamp01((target - village.stockpile[r] - inv[r]) / target)
     }
     const role: Record<ResourceKind, number> = {
@@ -262,6 +272,12 @@ export function decideByRules(obs: Observation): Decision {
         'We have enough to start a house!',
         'build',
       )
+    }
+    const holy = obs.devotion.build
+    if (holy && atVillage) {
+      const cost = BUILD_COSTS[holy]
+      if (obs.devotion.started || canAfford(cost.wood, cost.stone))
+        add({ type: 'build', kind: holy }, 0.75, `Building the ${holy}.`, 'build')
     }
     if (village.fire === 'building' && atVillage) {
       add({ type: 'build', kind: 'fire' }, 0.9, 'Finishing the village fire.', 'build')
@@ -354,6 +370,65 @@ export function decideByRules(obs: Observation): Decision {
     }
   }
 
+  // --- The gathering, for believers --------------------------------------
+  const gathering =
+    obs.devotion.gatheringDay &&
+    obs.devotion.believer &&
+    clock.hour >= GATHERING_HOUR - 3 &&
+    clock.hour < GATHERING_HOUR
+  if (gathering && !storm) {
+    if (!atVillage) goTo('village', 0.9, 'The others gather at the church tonight.')
+    else add({ type: 'idle' }, 0.7, 'Waiting for the gathering.')
+  }
+
+  // --- A commandment they obey ------------------------------------------
+  // Needs come first: a hungry, freezing or worn-out villager looks after that.
+  // Rest and festivals have to outweigh a day's work, so their options score high.
+  const order = n.food >= 40 && n.energy >= 20 && n.warmth >= 40 ? obs.commandment : null
+  if (order === 'share' && inv.food > 0) {
+    // Even the food they would normally keep for themselves.
+    if (atVillage)
+      add({ type: 'deposit', resource: 'food', amount: inv.food }, 0.8, 'My food is for everyone.')
+    const poorer = awake.find((c) => c.food < 60)
+    if (poorer)
+      add(
+        { type: 'trade', with: poorer.id, give: { food: 1 }, get: {} },
+        0.8,
+        `${CAST[poorer.id].name}, have some of mine.`,
+      )
+  }
+  if (order === 'rest' && !clock.isNight && n.energy < 95) {
+    add({ type: 'sleep' }, 0.8, 'A day of rest.')
+  }
+  // A celebration fills the afternoons, not every working hour.
+  const feasting = order === 'festival' && clock.hour >= FEAST_FROM_HOUR
+  if (feasting && !clock.isNight && !storm) {
+    goTo('village', 0.8, 'Everyone to the Village to celebrate.')
+    if (awake.length >= 1) add({ type: 'perform' }, 0.8, 'Let us celebrate.')
+  }
+  const obeys = (o: Option): boolean => {
+    const { action } = o
+    switch (order) {
+      case 'share':
+        return (
+          action.type === 'deposit' ||
+          (action.type === 'trade' && Object.keys(action.get).length === 0)
+        )
+      case 'rest':
+        return action.type === 'sleep'
+      case 'build':
+        // Building needs materials too.
+        return o.focus === 'build' || o.focus === 'wood' || o.focus === 'stone'
+      case 'gather':
+        return o.focus === 'food' || o.focus === 'wood' || o.focus === 'stone'
+      case 'festival':
+        if (!feasting) return false
+        return action.type === 'perform' || (action.type === 'move' && action.to === 'village')
+      case null:
+        return false
+    }
+  }
+
   // Pick the best, with a pinch of personality noise and the plan's nudge.
   const bonusOf = (o: Option): number => {
     if (!plan || o.focus !== plan.focus) return 0
@@ -363,14 +438,15 @@ export function decideByRules(obs: Observation): Decision {
   let best = options[0]
   let bestScore = -Infinity
   options.forEach((o, i) => {
-    const s = o.score + bonusOf(o) + noise(obs, i)
+    const s = o.score + bonusOf(o) + (obeys(o) ? COMMAND_BONUS : 0) + noise(obs, i)
     if (s > bestScore) {
       best = o
       bestScore = s
     }
   })
   const followed = plan !== null && plan.why !== '' && bonusOf(best) > 0
-  return { action: best.action, thought: followed ? `${best.thought} ${plan.why}` : best.thought }
+  const thought = followed ? `${best.thought} ${plan.why}` : best.thought
+  return { action: best.action, thought: obeys(best) ? `${thought} The Creator asked.` : thought }
 }
 
 export const ruleBrain: SyncBrain = { kind: 'rule', decide: decideByRules }

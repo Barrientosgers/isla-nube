@@ -10,6 +10,7 @@
 
 import {
   CAST,
+  priest,
   MAX_WHISPERS,
   PLACES,
   RESOURCE_KINDS,
@@ -64,6 +65,8 @@ export interface VillagerView {
   /** "At Crystal River", "Walking to the Village", "Collapsed at the quarry". */
   where: string
   hasHome: boolean
+  /** 0 to 100, or null on an island where the Creator has never acted. */
+  faith: number | null
   /** The latest thought, even after its bubble faded. */
   thought: string | null
   recent: RecentLine[]
@@ -100,7 +103,7 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
         case 'mine':
           return 'Mines stone'
         case 'build':
-          return a.kind === 'house' ? 'Works on a house' : 'Works on the village fire'
+          return `Works on ${{ house: 'a house', fire: 'the village fire', shrine: 'the shrine', church: 'the church' }[a.kind]}`
         case 'eat':
           return 'Eats'
         case 'sleep':
@@ -120,6 +123,19 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
         default:
           return null
       }
+    }
+    case 'gathering':
+      if (!entry.attendees.includes(id)) return null
+      return entry.leader === id ? 'Leads the gathering at the church' : 'Gathers at the church'
+    case 'prayed':
+    case 'prayer-answered':
+    case 'prayer-unanswered': {
+      if (entry.villager !== id) return null
+      const what = entry.need === 'calm' ? 'the storm to stop' : entry.need
+      if (entry.type === 'prayed') return `Prays for ${what}`
+      return entry.type === 'prayer-answered'
+        ? `The prayer for ${what} is answered`
+        : `The prayer for ${what} goes unanswered`
     }
     case 'whispered':
       return entry.to === id ? `Hears a whisper: \u201c${entry.text}\u201d` : null
@@ -270,7 +286,7 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     id,
     name: cast.name,
     species: cast.species,
-    role: cast.role,
+    role: priest(world) === id ? `${cast.role} and priest` : cast.role,
     personality: cast.personality,
     quirks: [...cast.quirks],
     goal: { description: cast.secretGoal.description, progress: goalProgress(world, id) },
@@ -283,6 +299,7 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     inventory: { ...v.inventory },
     where: whereIs(world, id),
     hasHome: v.homeId !== null,
+    faith: world.faith.lastActTick === null ? null : Math.round(world.faith.levels[id]),
     thought,
     recent: recentLines(world.log, id),
     plan: planSentence(world, id),

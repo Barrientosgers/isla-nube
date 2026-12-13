@@ -298,6 +298,22 @@ user has reviewed and approved the changes.
     so there is no password, token or outside service. The address is never committed. Sending
     by itself could come later with the Node runner.
 
+- God mode (decided at the start of Phase 7):
+  - Miracles: rain (ends a drought), blessed harvest, calm a storm, and lightning (the cruel one:
+    destroys some stock, never badly harms a villager). Signs and dreams build on whispers.
+    Prophecies and commandments come from fixed lists, so the engine can check them.
+  - Faith rises with miracles, true prophecies and answered prayers, and falls with silence,
+    broken prophecies and cruelty. Luma starts doubtful.
+  - Obedience setting: Devoted, Faithful or Free will. Free will is the default.
+  - Shrine first, then a church: once enough villagers believe, they may build one with their
+    own wood and stone, and believers gather there. Coco may become a priest. Nobody is made to
+    attend.
+  - Rules handle faith and obedience; the local model only words things. Prayers are written in
+    the same call as the nightly diary, because the call budget is nearly used (measured: about
+    17 calls per island day at 0.5x; estimated room about 20).
+  - God powers are owner-only and marked as owner actions. Faith, prayers, the shrine and the
+    church appear only on an island where the owner has acted.
+
 ## Progress
 
 - Phases 0-4: done and merged. Live site deployed on every push to `main`. Phase 4 added the
@@ -315,6 +331,18 @@ user has reviewed and approved the changes.
     what you hear", 29 of 30 with one trusting line for all, 20 of 30 with a line per villager
     (Luma a skeptic). The model may still try to tell the villager a whisper names; the engine
     refuses.
+- Phase 7: built on branch `phase-7-god-mode` (PR #7). Miracles, prophecies, commandments with
+  an obedience setting, faith, prayers, a shrine and church with Coco as priest, and the angel's
+  reports with an email link, all in the owner-only Creator tools panel. Save format 4.
+  - Faith grows half as fast from 70, and Luma never passes 60. A storm or drought prayer closes
+    without penalty if the weather ends by itself.
+  - Measured (seed 42, 0.5x, 6 island days, 8 GB M2): 95 villager calls, none failed, dropped or
+    refused; median 2.3 s (1.4 to 5.0 s); 10 of 10 prayers got the villager's own words; the
+    angel's greeting took 0.7 s. 2 prayers were answered and a shrine was built; no church yet.
+  - Measured with rules only (four islands, 56 days, a miracle every 4 days): shrine on days 9
+    to 11, church on days 21 to 34, and all 3 houses still built.
+  - The angel's model is told only whether the days were quiet, eventful or troubled. Given the
+    facts, it got them wrong (it called a storm over while it was still blowing).
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
@@ -327,6 +355,14 @@ user has reviewed and approved the changes.
     never change the world.
   - Replay export (Phase 10) must handle what owner marks do not cover: a lowered liking stays
     and can shape later, unmarked trades and talk. Words are marked for 3 days after a whisper.
+  - Replay export must also decide what to do with faith, prayers, the shrine and the church:
+    they exist only because the owner acted, so showing them shows that someone played god.
+  - With regular miracles, faith still reaches about 100 for everyone but Luma after 8 weeks.
+  - The "Build" commandment changes little (builders already build), mostly sending others for
+    wood.
+  - The owner can make their own prophecy come true, or calm a storm they started, and gain
+    faith. Left in on purpose.
+  - A prayer's words can drift from the need it was made for. The game goes by the need.
   - The log viewer covers model calls only and clears on reload. A viewer for every thought and
     action is not built.
   - On an 8 GB Mac, Local AI can slow badly when swap is nearly full (measured: calls up to

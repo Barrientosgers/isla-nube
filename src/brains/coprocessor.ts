@@ -23,6 +23,8 @@ import {
   CAST,
   VILLAGER_IDS,
   addReflection,
+  cleanText,
+  setPrayerWords,
   clockAt,
   activePlan,
   pendingWhisper,
@@ -45,6 +47,8 @@ import {
   planPrompt,
   reflectionPrompt,
   whisperPrompt,
+  angelPrompt,
+  type Mood,
   type Occasion,
   type Prompt,
 } from './prompts.ts'
@@ -59,7 +63,7 @@ export interface ChatClient {
   unload?(): Promise<void>
 }
 
-export type JobKind = 'whisper' | 'plan' | 'talk' | 'reflect'
+export type JobKind = 'whisper' | 'plan' | 'talk' | 'reflect' | 'angel'
 
 export interface CoprocessorOptions {
   /** Who thinks with the model. */
@@ -112,7 +116,8 @@ export interface CallRecord {
   tick: number
   day: number
   kind: JobKind
-  villager: VillagerId
+  /** Who it was for, or 'angel' for the owner's report. */
+  villager: VillagerId | 'angel'
   ok: boolean
   /** Why the call failed, or why a good answer was refused by the engine. */
   note: string
@@ -128,6 +133,7 @@ const MAX_CALL_LOG = 200
 const MAX_ANSWER_LOGGED = 400
 /** The highest daily cap that can be set. */
 export const MAX_CAP = 200
+const MAX_OPENING = 300
 /**
  * A spoken line older than this many hours no longer fits the moment. At 1x an island hour
  * is one second, and a measured run refused every line at 6 hours, so this is 12.
@@ -153,7 +159,7 @@ const whisperKey = (w: Whisper) => `${w.tick}|${w.from}|${w.text}`
  * Lowest runs first. A whisper is the owner waiting to see what happens. A spoken line goes stale within hours, while a diary entry can still
  * be written the next day, so talk is ahead of diaries.
  */
-const PRIORITY: Record<JobKind, number> = { whisper: 0, plan: 1, talk: 2, reflect: 3 }
+const PRIORITY: Record<JobKind, number> = { angel: 0, whisper: 0, plan: 1, talk: 2, reflect: 3 }
 
 /** A moment at which an AI villager has something to say. */
 interface Speech {
@@ -163,7 +169,7 @@ interface Speech {
 }
 
 interface Job {
-  kind: JobKind
+  kind: Exclude<JobKind, 'angel'>
   villager: VillagerId
   /** The listener, for talk jobs. */
   to: VillagerId | null
@@ -319,6 +325,37 @@ export class Coprocessor {
     return !!whisper && !!asked?.waiting && asked.key === whisperKey(whisper)
   }
 
+  // --- The owner's report ------------------------------------------------------
+
+  /**
+   * Ask for the angel's opening to a report, outside the villagers' queue
+   * because the owner is waiting. It counts against the daily limit and is
+   * logged. Null if the model is off, paused, over the limit or fails.
+   */
+  async narrate(mood: Mood, tick: number): Promise<string | null> {
+    if (this.state !== 'ready' || this.paused || this.callsToday >= this.cap) return null
+    this.callsToday++
+    const prompt = angelPrompt(mood)
+    const startedAt = this.options.now()
+    const result = await this.client
+      .chatJson(prompt.system, prompt.user)
+      .catch((): ChatResult => ({ ok: false, reason: 'the call failed unexpectedly', attempts: 1 }))
+    const opening = result.ok ? cleanText(result.value.opening, MAX_OPENING) : null
+    this.log({
+      tick,
+      day: clockAt(tick).day,
+      kind: 'angel',
+      villager: 'angel',
+      ok: result.ok,
+      note: result.ok ? 'answered' : result.reason,
+      attempts: result.attempts,
+      ms: Math.round(this.options.now() - startedAt),
+      applied: opening !== null,
+      answer: result.ok ? JSON.stringify(result.value).slice(0, MAX_ANSWER_LOGGED) : '',
+    })
+    return opening
+  }
+
   // --- The two hooks the controller calls each hour ----------------------------
 
   /**
@@ -460,7 +497,7 @@ export class Coprocessor {
   }
 
   private enqueue(
-    kind: JobKind,
+    kind: Job['kind'],
     villager: VillagerId,
     to: VillagerId | null,
     world: WorldState,
@@ -632,6 +669,8 @@ export class Coprocessor {
         return recordSaid(world, job.villager, job.to, parseConversation(value).say)
       case 'reflect':
         if (today - job.day > 1) return { ok: false, reason: 'too late: the day is over' }
+        // The same answer carries the prayer's words, if they prayed tonight.
+        setPrayerWords(world, job.villager, value.prayer)
         return addReflection(world, job.villager, parseReflection(value), job.day)
     }
   }
