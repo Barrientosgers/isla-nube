@@ -25,6 +25,14 @@ export function importance(entry: LogEntry): number {
   switch (entry.type) {
     case 'summit-reached':
       return 100
+    case 'revealed':
+      return 95
+    case 'washed-ashore':
+      return 45
+    case 'sailed-away':
+      return 25
+    case 'suspected':
+      return entry.level === 'suspects' ? 30 : 0
     case 'invention':
       return 90
     case 'structure-completed':

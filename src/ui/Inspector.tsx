@@ -61,6 +61,8 @@ export function Inspector({ controller, snapshot }: Props) {
             )}
           </p>
 
+          {view.newcomer && <p className="muted">{view.newcomer}</p>}
+
           {view.plan && (
             <p className="plan">
               <strong>Today:</strong> {view.plan}

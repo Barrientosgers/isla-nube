@@ -61,6 +61,8 @@ export function buildFeed(log: LogEntry[], limit = FEED_SIZE): FeedItem[] {
   const items: FeedItem[] = []
   const where = new Map<VillagerId, PlaceId>()
   const lastChat = new Map<string, FeedItem>()
+  // Washing ashore is never trimmed from the log, so the newcomer's name is always known.
+  let newcomer = 'The newcomer'
 
   log.forEach((entry, index) => {
     switch (entry.type) {
@@ -101,6 +103,37 @@ export function buildFeed(log: LogEntry[], limit = FEED_SIZE): FeedItem[] {
           tick: entry.tick,
           people: [entry.from, entry.to],
           text: `${name(entry.from)} to ${name(entry.to)}: \u201c${entry.text}\u201d`,
+          count: 1,
+        })
+        return
+
+      case 'washed-ashore':
+        newcomer = entry.name
+        return
+
+      case 'visitor-said':
+      case 'visitor-answered': {
+        const mine = entry.type === 'visitor-said'
+        const who = mine ? entry.to : entry.villager
+        const speaker = mine ? `${newcomer} to ${name(who)}` : `${name(who)} to ${newcomer}`
+        items.push({
+          id: index,
+          kind: 'said',
+          tick: entry.tick,
+          people: [who],
+          text: `${speaker}: \u201c${entry.text}\u201d`,
+          count: 1,
+        })
+        return
+      }
+
+      case 'visitor-traded':
+        items.push({
+          id: index,
+          kind: 'trade',
+          tick: entry.tick,
+          people: [entry.with],
+          text: `${newcomer} gives ${goods(entry.give)} to ${name(entry.with)} for ${goods(entry.get)}.`,
           count: 1,
         })
         return

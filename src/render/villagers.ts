@@ -7,14 +7,14 @@
 import { CAST, VILLAGER_IDS, type VillagerId, type WorldState } from '../engine/index.ts'
 import { at, circle, ellipse, label, px, type Frame } from './draw-utils.ts'
 import type { Point } from './layout.ts'
-import { VILLAGER_LOOKS, shade } from './palette.ts'
+import { NEWCOMER_LOOKS, VILLAGER_LOOKS, shade, type VillagerLook } from './palette.ts'
 
 /** Body radius in map units. */
 export const BODY = 1.9
 
 function ears(
   f: Frame,
-  id: VillagerId,
+  look: VillagerLook,
   x: number,
   y: number,
   r: number,
@@ -22,7 +22,6 @@ function ears(
   accent: string,
 ) {
   const { ctx } = f
-  const look = VILLAGER_LOOKS[id]
   switch (look.ears) {
     case 'round':
     case 'small': {
@@ -64,7 +63,7 @@ function ears(
 
 function face(
   f: Frame,
-  id: VillagerId,
+  id: VillagerId | null,
   x: number,
   y: number,
   r: number,
@@ -151,7 +150,7 @@ export function drawVillagers(
       ctx.globalAlpha = 1
       label(f, '…', x, y - r * 1.3, Math.max(10, r * 0.9), '#ffffff')
     } else {
-      ears(f, id, x, y, r, body, accent)
+      ears(f, look, x, y, r, body, accent)
       circle(ctx, x, y, r, body)
       face(f, id, x, y, r, accent, asleep(id))
     }
@@ -163,4 +162,31 @@ export function drawVillagers(
     drawn.push({ id, screen: { x, y } })
   }
   return drawn
+}
+
+/** The newcomer, with a gold name so the owner can find themselves. */
+export function drawNewcomer(f: Frame, world: WorldState, position: Point, asleep: boolean): void {
+  const v = world.visitor
+  if (!v) return
+  const { ctx } = f
+  const r = px(f, BODY)
+  const look = NEWCOMER_LOOKS[v.look]
+  const body = shade(look.body, f.night * 0.5)
+  const accent = shade(look.accent, f.night * 0.5)
+  const p = at(f, position)
+  const bob =
+    v.travel !== null && !f.reducedMotion ? Math.abs(Math.sin(f.timeMs / 140)) * r * 0.25 : 0
+  const y = p.y - bob
+
+  ellipse(ctx, p.x, p.y + r * 0.95, r * 0.9, r * 0.28, 'rgba(0,0,0,0.25)') // shadow
+  if (v.collapsedHours > 0) {
+    ctx.globalAlpha = 0.75
+    ellipse(ctx, p.x, y + r * 0.4, r * 1.2, r * 0.7, body)
+    ctx.globalAlpha = 1
+  } else {
+    ears(f, look, p.x, y, r, body, accent)
+    circle(ctx, p.x, y, r, body)
+    face(f, null, p.x, y, r, accent, asleep)
+  }
+  label(f, v.name, p.x, y + r * 1.25, Math.max(8, px(f, 1.45)), '#ffd479')
 }

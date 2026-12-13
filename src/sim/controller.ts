@@ -43,7 +43,7 @@ import {
   triggerEvent,
   type MindResult,
 } from '../engine/index.ts'
-import { positionOf, type Point } from '../render/layout.ts'
+import { positionOf, visitorPosition, type Point } from '../render/layout.ts'
 import type { Mood } from '../brains/prompts.ts'
 import { describe, whisperThought } from './happenings.ts'
 
@@ -122,6 +122,7 @@ export class SimulationController {
   world!: WorldState
   /** Villager positions (map units) before the last step, for interpolation. */
   previous!: Record<VillagerId, Point>
+  previousVisitor: Point | null = null
   thoughts: Partial<Record<VillagerId, Thought>> = {}
   /** Total real time this controller has been advanced, in ms. */
   elapsedMs = 0
@@ -156,6 +157,7 @@ export class SimulationController {
     this.minds?.forget()
     this.world = createWorld(seed)
     this.previous = this.positions()
+    this.previousVisitor = visitorPosition(this.world)
     this.thoughts = {}
     this.happenings = []
     this.choice = null
@@ -174,6 +176,7 @@ export class SimulationController {
     this.world = world
     this.speed = SPEEDS.find((s) => s === speed) ?? 1
     this.previous = this.positions()
+    this.previousVisitor = visitorPosition(this.world)
     this.thoughts = {}
     this.happenings = []
     this.choice = null
@@ -375,6 +378,7 @@ export class SimulationController {
 
   private runOneHour(): void {
     this.previous = this.positions()
+    this.previousVisitor = visitorPosition(this.world)
     const before = this.world.log.length
     // Answers that arrived since the last hour are applied now, before anyone decides.
     this.minds?.beforeHour(this.world)

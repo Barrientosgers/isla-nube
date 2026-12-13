@@ -70,6 +70,10 @@ function ruleOf(entry: LogEntry): Rule | null {
       return { key: 'explosion', first: 'First explosion' }
     case 'trade':
       return { key: 'trade', first: 'First trade' }
+    case 'washed-ashore':
+      return { key: 'newcomer', first: 'A newcomer arrives' }
+    case 'revealed':
+      return { key: 'revealed', first: 'The Creator is revealed' }
     case 'fire-out':
       return { key: 'fire-out', first: 'The fire goes out for the first time' }
     case 'event-started':

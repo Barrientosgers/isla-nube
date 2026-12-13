@@ -11,6 +11,7 @@
 import {
   CAST,
   priest,
+  doubtOf,
   MAX_WHISPERS,
   PLACES,
   RESOURCE_KINDS,
@@ -70,6 +71,7 @@ export interface VillagerView {
   /** The latest thought, even after its bubble faded. */
   thought: string | null
   recent: RecentLine[]
+  newcomer: string | null
   /** Today's plan in a sentence (AI villagers only), or null. */
   plan: string | null
   /** The diary, newest first (AI villagers only; empty for the rest). */
@@ -86,7 +88,7 @@ const goods = (inventory: Partial<Inventory>): string =>
     .join(' and ')
 
 /** What this entry means for villager `id`, in a short line, or null if it is not about them. */
-function lineFor(entry: LogEntry, id: VillagerId): string | null {
+function lineFor(entry: LogEntry, id: VillagerId, newcomer = 'the newcomer'): string | null {
   switch (entry.type) {
     case 'action': {
       if (entry.villager !== id) return null
@@ -137,6 +139,19 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
         ? `The prayer for ${what} is answered`
         : `The prayer for ${what} goes unanswered`
     }
+    case 'visitor-said':
+      return entry.to === id ? `${newcomer} says: \u201c${entry.text}\u201d` : null
+    case 'visitor-answered':
+      return entry.villager === id ? `Says to ${newcomer}: \u201c${entry.text}\u201d` : null
+    case 'visitor-traded':
+      return entry.with === id
+        ? `Gets ${goods(entry.give)} from ${newcomer} for ${goods(entry.get)}`
+        : null
+    case 'suspected':
+      if (entry.villager !== id) return null
+      return entry.level === 'suspects'
+        ? `Suspects there is more to ${entry.name}`
+        : `Starts to wonder about ${entry.name}`
     case 'whispered':
       return entry.to === id ? `Hears a whisper: \u201c${entry.text}\u201d` : null
     case 'whisper-decided': {
@@ -177,11 +192,11 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
 }
 
 /** The newest lines first, with identical lines in a row folded together. */
-function recentLines(log: LogEntry[], id: VillagerId): RecentLine[] {
+function recentLines(log: LogEntry[], id: VillagerId, newcomer?: string): RecentLine[] {
   const lines: RecentLine[] = []
   for (let i = log.length - 1; i >= Math.max(0, log.length - LOOKBACK_ENTRIES); i--) {
     const entry = log[i]!
-    const text = lineFor(entry, id)
+    const text = lineFor(entry, id, newcomer)
     if (!text) continue
     const last = lines.at(-1)
     if (last && last.text === text) last.count++
@@ -256,6 +271,9 @@ export function dayLines(world: WorldState, id: VillagerId): string[] {
   const lines: { text: string; count: number }[] = []
   for (const entry of world.log) {
     if (entry.tick < since) continue
+    // Diaries are not marked as the owner's doing, so the newcomer is left out of them:
+    // a public replay could not otherwise remove the mention.
+    if (entry.type.startsWith('visitor-') || entry.type === 'suspected') continue
     const text = lineFor(entry, id)
     if (!text) continue
     const last = lines.at(-1)
@@ -270,6 +288,16 @@ function whereIs(world: WorldState, id: VillagerId): string {
   if (v.travel) return `Walking to ${PLACES[v.travel.to].name}`
   const place = PLACES[v.location].name
   return v.collapsedHours > 0 ? `Collapsed at ${place}` : `At ${place}`
+}
+
+/** What this villager makes of the newcomer, or null if there is none. */
+function aboutNewcomer(world: WorldState, id: VillagerId): string | null {
+  const name = world.visitor?.name
+  if (!name) return null
+  if (world.revelation) return `Knows ${name} claims to be the Creator.`
+  const doubt = doubtOf(world, id)
+  if (doubt === 'suspects') return `Suspects there is more to ${name}.`
+  return doubt === 'wondering' ? `Has started to wonder about ${name}.` : null
 }
 
 export function inspect(world: WorldState, id: VillagerId, thought: string | null): VillagerView {
@@ -301,7 +329,8 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     hasHome: v.homeId !== null,
     faith: world.faith.lastActTick === null ? null : Math.round(world.faith.levels[id]),
     thought,
-    recent: recentLines(world.log, id),
+    recent: recentLines(world.log, id, world.visitor?.name),
+    newcomer: aboutNewcomer(world, id),
     plan: planSentence(world, id),
     diary: world.minds[id].memories
       .map((m) => ({ tick: m.tick, day: m.day, text: m.text }))
