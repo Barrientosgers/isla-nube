@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { fastForward } from '../brains/runner.ts'
-import { VILLAGER_IDS, createWorld, type LogEntry } from '../engine/index.ts'
-import { RECENT_LINES, inspect } from './inspector.ts'
+import {
+  VILLAGER_IDS,
+  addReflection,
+  createWorld,
+  recordSaid,
+  setPlan,
+  tickAtStartOfDay,
+  type LogEntry,
+} from '../engine/index.ts'
+import { RECENT_LINES, dayLines, inspect } from './inspector.ts'
 
 describe('inspect', () => {
   it('describes a fresh villager: cast facts, needs, goal, place and feelings', () => {
@@ -102,5 +110,65 @@ describe('inspect', () => {
     const view = inspect(world, 'bruno', null)
     world.villagers.bruno.inventory.wood = 99
     expect(view.inventory.wood).toBe(0)
+  })
+})
+
+describe('inspect: plan, diary and words (AI villagers)', () => {
+  it('has no plan and an empty diary for a villager who thinks with rules', () => {
+    const view = inspect(createWorld(1), 'bruno', null)
+    expect(view.plan).toBeNull()
+    expect(view.diary).toStrictEqual([])
+  })
+
+  it("shows today's plan as a sentence, and nothing once the day is over", () => {
+    const world = createWorld(1)
+    setPlan(world, 'mei', { focus: 'socialize', target: 'tavi', why: 'He looked lonely.' })
+    expect(inspect(world, 'mei', null).plan).toBe(
+      'Plans to spend time with others (especially Tavi). He looked lonely.',
+    )
+    world.tick = tickAtStartOfDay(3) + 8
+    expect(inspect(world, 'mei', null).plan).toBeNull()
+  })
+
+  it('lists the diary newest first', () => {
+    const world = createWorld(1)
+    addReflection(world, 'coco', 'First night.')
+    world.tick += 24
+    addReflection(world, 'coco', 'Second night.')
+    expect(inspect(world, 'coco', null).diary.map((d) => d.text)).toStrictEqual([
+      'Second night.',
+      'First night.',
+    ])
+  })
+
+  it('shows what they said and what was said to them in Recently', () => {
+    const world = createWorld(1)
+    recordSaid(world, 'mei', 'tavi', 'Good morning!')
+    expect(inspect(world, 'mei', null).recent[0]?.text).toBe(
+      'Says to Tavi: \u201cGood morning!\u201d',
+    )
+    expect(inspect(world, 'tavi', null).recent[0]?.text).toBe('Mei says: \u201cGood morning!\u201d')
+    expect(inspect(world, 'bruno', null).recent).toStrictEqual([])
+  })
+})
+
+describe('dayLines', () => {
+  it('summarises only today, folds repeats and ignores other villagers', () => {
+    const world = createWorld(1)
+    world.tick = tickAtStartOfDay(2) + 10
+    const sleep = (tick: number, villager: 'mei' | 'tavi'): LogEntry => ({
+      tick,
+      type: 'action',
+      villager,
+      action: { type: 'sleep' },
+    })
+    world.log.push(
+      sleep(5, 'mei'),
+      sleep(tickAtStartOfDay(2) + 8, 'mei'),
+      sleep(tickAtStartOfDay(2) + 9, 'mei'),
+    )
+    world.log.push(sleep(tickAtStartOfDay(2) + 9, 'tavi'))
+    expect(dayLines(world, 'mei')).toStrictEqual(['Sleeps (x2)'])
+    expect(dayLines(world, 'bruno')).toStrictEqual([])
   })
 })

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { fastForward } from '../brains/runner.ts'
-import { HOURS_PER_DAY, clockAt, createWorld, triggerEvent } from '../engine/index.ts'
+import {
+  HOURS_PER_DAY,
+  clockAt,
+  createWorld,
+  triggerEvent,
+  type LogEntry,
+} from '../engine/index.ts'
 import {
   BUBBLE_MS,
   MAX_FRAME_MS,
@@ -239,5 +245,65 @@ describe('happenings', () => {
     ).toBe('A new house stands in the Village, built by Bruno, Mei and Gizmo.')
     expect(describeEntry({ tick: 1, type: 'summit-reached', villager: 'luma' })).toContain('Luma')
     expect(describeEntry({ tick: 1, type: 'arrived', villager: 'luma', place: 'river' })).toBeNull()
+  })
+})
+
+describe('SimulationController.attachMinds', () => {
+  function spy() {
+    const calls: string[] = []
+    let entriesSeen: readonly LogEntry[] = []
+    return {
+      calls,
+      entries: () => entriesSeen,
+      hook: {
+        beforeHour: () => calls.push('before'),
+        afterHour: (_w: unknown, entries: readonly LogEntry[]) => {
+          calls.push('after')
+          entriesSeen = entries
+        },
+        forget: () => calls.push('forget'),
+      },
+    }
+  }
+
+  it('tells the thinker when each hour begins and ends, in that order', () => {
+    const c = new SimulationController(1)
+    const s = spy()
+    c.attachMinds(s.hook)
+    c.stepHour()
+    c.stepHour()
+    expect(s.calls).toStrictEqual(['before', 'after', 'before', 'after'])
+  })
+
+  it("hands over the hour's log entries", () => {
+    const c = new SimulationController(1)
+    const s = spy()
+    c.attachMinds(s.hook)
+    const before = c.world.log.length
+    c.stepHour()
+    expect(s.entries().length).toBe(c.world.log.length - before)
+  })
+
+  it('does not change the island: the same seed still gives the same world', () => {
+    const plain = new SimulationController(7)
+    const watched = new SimulationController(7)
+    watched.attachMinds(spy().hook)
+    for (let i = 0; i < 30; i++) {
+      plain.stepHour()
+      watched.stepHour()
+    }
+    expect(JSON.stringify(watched.world)).toBe(JSON.stringify(plain.world))
+  })
+
+  it('forgets when a different island is opened, and stops calling once removed', () => {
+    const c = new SimulationController(1)
+    const s = spy()
+    c.attachMinds(s.hook)
+    c.reset(2)
+    c.load(createWorld(3))
+    expect(s.calls).toStrictEqual(['forget', 'forget'])
+    c.attachMinds(null)
+    c.stepHour()
+    expect(s.calls).toHaveLength(2)
   })
 })

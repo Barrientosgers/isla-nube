@@ -12,6 +12,7 @@
 import type { Action, RejectReason } from './actions.ts'
 import type { VillagerId } from './cast.ts'
 import type { InventionId } from './inventions.ts'
+import type { Focus } from './minds.ts'
 import type { PlaceId } from './places.ts'
 import type { Inventory, ResourceKind } from './resources.ts'
 import type { Season } from './time.ts'
@@ -56,6 +57,9 @@ export type LogEvent =
   | { type: 'found'; villager: VillagerId; resource: ResourceKind; amount: number }
   | { type: 'invention'; by: VillagerId; invention: InventionId }
   | { type: 'explosion'; by: VillagerId }
+  | { type: 'planned'; villager: VillagerId; focus: Focus; target: VillagerId | null; why: string }
+  | { type: 'said'; from: VillagerId; to: VillagerId; text: string }
+  | { type: 'reflected'; villager: VillagerId; text: string }
 
 export type LogEntry = { tick: number } & LogEvent
 

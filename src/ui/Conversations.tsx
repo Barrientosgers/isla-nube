@@ -16,7 +16,7 @@ export function Conversations({ log }: { log: LogEntry[] }) {
           {feed.map((item) => {
             const c = clockAt(item.tick)
             return (
-              <li key={item.id}>
+              <li key={item.id} className={item.kind === 'said' ? 'said' : undefined}>
                 <span className="dots" aria-hidden>
                   {item.people.slice(0, 4).map((id) => (
                     <span
@@ -38,8 +38,8 @@ export function Conversations({ log }: { log: LogEntry[] }) {
         </ol>
       )}
       <p className="muted">
-        Villagers do not have words yet, so these lines are summaries. Real conversations arrive
-        with AI villagers.
+        Villagers using simple rules have no words, so their chats are summaries. Quoted lines come
+        from villagers thinking with the local AI model.
       </p>
     </section>
   )

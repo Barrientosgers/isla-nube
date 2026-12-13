@@ -241,26 +241,58 @@ user has reviewed and approved the changes.
   survive log compaction (trades, firsts, notable events are kept; everyday talk is trimmed
   after 7 days), so an old edition never shows a wrong number. The side panel uses tabs, and
   clicking a villager on the map opens the Villagers tab.
+- Local AI (decided in Phase 5):
+  - Model: `llama3.2:3b` through Ollama is the default; `llama3.2:1b` is the low-memory option.
+    Measured on the owner's 8 GB Apple M2 Mac: about 2 s per answer once loaded (cold start
+    8 to 18 s), 2.2 GB (3B) or 1.35 GB (1B) in memory. Local models are free and unlimited per
+    Ollama's pricing page; its cloud models are never used.
+  - AI villagers: Coco, Tavi and Mei. The other three stay on RuleBrain.
+  - The AI is a coprocessor that never blocks the island. RuleBrain picks every routine hour.
+    The model is asked only for conversations (what is said), a morning plan (a focus from a
+    fixed menu that adds a bonus to RuleBrain's scores) and a nightly reflection (a short diary
+    that becomes memory). Answers are applied at the start of the next hour; with no answer,
+    RuleBrain carries on. The engine validates everything; a brain only proposes.
+  - AI-written state (plans, memories, spoken lines) lives in the world and the log as plain
+    JSON, applied through validating engine functions, so save, load and catch-up keep working.
+    Model text is length-limited and shown as plain text only.
+  - Runs with AI villagers are not reproducible from the seed alone (the model is not
+    deterministic). Replays come from the saved log, not from rerunning.
+  - Budget: at most 40 AI calls per island day, plus pause and step controls and a log of every
+    call. Measured: this cap is never reached. The real limit is the model's speed, about 2.3 s
+    per call, which at 1x leaves room for roughly 10 calls per island day.
+  - Local AI is meant for 1x speed. At 2x and above answers arrive too late, and the Minds panel
+    says so.
+  - Scheduling (decided from measured runs): plans for the next day are asked from 16:00; spoken
+    lines run before diaries; at most 2 spoken lines are asked per island day, one per speaker per
+    3 hours, at chats, trades and performances; a line more than 12 hours late is dropped. The
+    model is warmed up when Local AI is switched on (with the same context size as real calls, or
+    Ollama reloads it) and unloaded when it is switched off.
+  - Measured (seed 42, 1x, 6 island days, 8 GB M2): 51 calls, none failed or dropped, median
+    2.2 s (1.8 to 3.3 s); 21 of 21 plans, 18 of 18 diaries and 12 of 12 spoken lines used.
+  - For now the Local AI switch and OllamaBrain exist only in the local dev build
+    (`import.meta.env.DEV`), so the live site can never call Ollama. The proper owner/viewer
+    build flag comes later.
+  - Ollama accepts requests from `http://localhost:5173` by default and refuses
+    `https://barrientosgers.github.io` (checked with curl headers), so `OLLAMA_ORIGINS` is not
+    needed for local development.
 
 ## Progress
 
-- Phases 0-3: done and merged. Live site deployed on every push to `main`.
-- Phase 4 (branch `phase-4-dashboards`): all seven steps built and checked by hand in Chrome;
-  next is PR #4.
-  1. Shared news scoring (`src/sim/news.ts`).
-  2. The Nube Times (`newspaper.ts`).
-  3. History Book (`history.ts`).
-  4. Conversations feed (`conversations.ts`).
-  5. Relationship web (`relationships.ts`, `RelationshipWeb.tsx`).
-  6. Thought inspector (`inspector.ts`, `Inspector.tsx`, click a villager on the map).
-  7. Tabbed side panel (`Tabs.tsx`: Villagers, Happenings, Chats, Times, Web, History).
-- Known gaps, to be filled in by Phase 5 (AI villagers):
-  - With RuleBrain, relationships only rise, so grudges and rivals never appear yet.
-  - Villagers have no words: the Chats feed, the Times and the inspector's "Recently" list are
-    templated summaries, and there are no real memories yet.
-  - UI components (autosave hook, dialogs, dashboards) have no automated tests; they are
-    checked by hand in Chrome. Adding a component-test library would be a package change to
-    decide with the user.
+- Phases 0-4: done and merged. Live site deployed on every push to `main`. Phase 4 added the
+  dashboards: shared news scoring, The Nube Times, History Book, conversations feed,
+  relationship web, thought inspector and the tabbed side panel (all in `src/sim/` and `src/ui/`).
+- Phase 5 (branch `phase-5-ollama-brain`): steps 1 to 7 done, checked by hand in Chrome.
+  Next: PR #5.
+- Known gaps:
+  - With RuleBrain, relationships only rise, so grudges and rivals never appear yet. AI
+    villagers' words do not change feelings either.
+  - Villagers on RuleBrain have no words or memories; their chats are templated summaries.
+  - The small model invents things (people, festivals) and repeats itself. Coco speaks most,
+    because Coco performs most. Its words never change the world.
+  - On an 8 GB Mac, Local AI slows badly when swap is nearly full (measured: calls up to 43 s).
+  - UI components (autosave hook, dialogs, dashboards, the Minds panel) have no automated
+    tests; they are checked by hand in Chrome. Adding a component-test library would be a
+    package change to decide with the user.
 
 ## Architecture rules
 

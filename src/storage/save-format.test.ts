@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fastForward } from '../brains/runner.ts'
-import { createWorld } from '../engine/index.ts'
+import { addReflection, createWorld, emptyMinds, setPlan } from '../engine/index.ts'
 import { SAVE_FORMAT, SAVE_VERSION, createSave, parseSave } from './save-format.ts'
 
 function sampleSave() {
@@ -76,5 +76,64 @@ describe('parseSave', () => {
     const save = copy(sampleSave().save)
     save.settings.speed = 0
     expect(parseSave(save).ok).toBe(false)
+  })
+})
+
+describe('save version 2: minds', () => {
+  /** What a version 1 save looked like: no minds, and both versions set to 1. */
+  function version1Save() {
+    const { save } = sampleSave()
+    const old = copy(save) as unknown as Record<string, unknown> & {
+      world: Record<string, unknown>
+    }
+    old.version = 1
+    old.world.version = 1
+    delete old.world.minds
+    return old
+  }
+
+  it('upgrades a version 1 save, giving every villager an empty mind', () => {
+    const old = version1Save()
+    const result = parseSave(old)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.save.version).toBe(SAVE_VERSION)
+    expect(result.save.world.version).toBe(2)
+    expect(result.save.world.minds).toStrictEqual(emptyMinds())
+  })
+
+  it('leaves everything else in an upgraded save exactly as it was', () => {
+    const { save } = sampleSave()
+    const result = parseSave(version1Save())
+    expect(result.ok && result.save.world).toStrictEqual(save.world)
+    expect(result.ok && result.save.settings).toStrictEqual(save.settings)
+  })
+
+  it('keeps plans and diaries through save and load', () => {
+    const world = createWorld(5)
+    setPlan(world, 'mei', { focus: 'food', target: 'bruno', why: 'He skipped lunch.' })
+    addReflection(world, 'mei', 'Bruno shared his wood.')
+    const result = parseSave(copy(createSave(world, { speed: 1 }, 1)))
+    expect(result.ok && result.save.world.minds.mei).toStrictEqual(world.minds.mei)
+  })
+
+  it('refuses a damaged mind and names the villager', () => {
+    const { save } = sampleSave()
+    const badPlan = copy(save)
+    badPlan.world.minds.mei.plan = { day: 1, focus: 'conquer' as never, target: null, why: '' }
+    expect(parseSave(badPlan)).toStrictEqual({ ok: false, reason: 'bad world: mind of mei' })
+
+    const badDiary = copy(save) as unknown as {
+      world: { minds: Record<string, { memories: unknown }> }
+    }
+    badDiary.world.minds.coco!.memories = [{ tick: 1, kind: 'gossip', text: 'x' }]
+    expect(parseSave(badDiary)).toStrictEqual({ ok: false, reason: 'bad world: diary of coco' })
+  })
+
+  it('refuses a version 2 save with no minds at all', () => {
+    const { save } = sampleSave()
+    const broken = copy(save) as unknown as { world: Record<string, unknown> }
+    delete broken.world.minds
+    expect(parseSave(broken)).toStrictEqual({ ok: false, reason: 'bad world: minds' })
   })
 })

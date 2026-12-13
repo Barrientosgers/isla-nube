@@ -88,3 +88,15 @@ describe('buildFeed', () => {
     expect(feed.every((i, n) => n === 0 || i.id < feed[n - 1]!.id)).toBe(true)
   })
 })
+
+describe('buildFeed: spoken lines', () => {
+  it('shows a said line as a quote from one villager to another', () => {
+    const feed = buildFeed([
+      talk(10, 'bruno', 'mei'),
+      { tick: 11, type: 'said', from: 'mei', to: 'bruno', text: 'Good morning, Bruno!' },
+    ])
+    expect(feed.map((i) => i.kind)).toStrictEqual(['said', 'chat'])
+    expect(feed[0]?.text).toBe('Mei to Bruno: \u201cGood morning, Bruno!\u201d')
+    expect(feed[0]?.people).toStrictEqual(['mei', 'bruno'])
+  })
+})

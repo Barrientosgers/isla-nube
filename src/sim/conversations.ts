@@ -1,10 +1,10 @@
 /**
  * The conversations feed: who is spending time with whom, newest first.
  *
- * Built from the log, like every dashboard. Villagers do not have words yet
- * (RuleBrain only picks "talk to Mei"), so each item is a templated line about
- * what happened. When AI brains write real dialogue in Phase 5, the same feed
- * will carry it.
+ * Built from the log, like every dashboard. RuleBrain villagers have no words
+ * (they only pick "talk to Mei"), so their chats are templated lines. Villagers
+ * on the local AI model get real spoken lines (`said` entries), shown as quotes
+ * in the same feed.
  *
  * Two honest limits, both from log compaction (old routine entries are
  * trimmed, see engine/compact.ts): the feed is really "the recent days", and a
@@ -25,7 +25,7 @@ export const FEED_SIZE = 40
 /** Chats between the same two within this many hours are shown as one item. */
 export const CHAT_MERGE_HOURS = 3
 
-export type FeedKind = 'chat' | 'trade' | 'performance'
+export type FeedKind = 'chat' | 'said' | 'trade' | 'performance'
 
 export interface FeedItem {
   /** Stable while the log only grows: the log position of the item's first entry. */
@@ -92,6 +92,18 @@ export function buildFeed(log: LogEntry[], limit = FEED_SIZE): FeedItem[] {
         items.push(item)
         return
       }
+
+      case 'said':
+        // Real words from an AI villager (Phase 5), shown as a quote.
+        items.push({
+          id: index,
+          kind: 'said',
+          tick: entry.tick,
+          people: [entry.from, entry.to],
+          text: `${name(entry.from)} to ${name(entry.to)}: \u201c${entry.text}\u201d`,
+          count: 1,
+        })
+        return
 
       case 'trade':
         items.push({

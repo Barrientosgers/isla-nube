@@ -13,6 +13,8 @@
 
 import {
   compactLog,
+  emptyMinds,
+  FOCUS_KINDS,
   PLACE_IDS,
   RESOURCE_KINDS,
   VILLAGER_IDS,
@@ -21,7 +23,7 @@ import {
 } from '../engine/index.ts'
 
 export const SAVE_FORMAT = 'isla-nube-save'
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 
 export interface SaveSettings {
   /** Simulation speed when the island was saved (1 = one island hour per second). */
@@ -51,8 +53,16 @@ export function createSave(world: WorldState, settings: SaveSettings, now: numbe
   }
 }
 
-/** Upgrades from version n to n + 1. Empty until the format first changes. */
-const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<string, unknown>> = {}
+/** Upgrades from version n to n + 1. */
+const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<string, unknown>> = {
+  // Version 2 added minds (plans and diaries for AI villagers). Old islands had none,
+  // so every villager starts with an empty mind. The world's own version moves with it.
+  1: (save) => ({
+    ...save,
+    version: 2,
+    world: isRecord(save.world) ? { ...save.world, version: 2, minds: emptyMinds() } : save.world,
+  }),
+}
 
 export function parseSave(input: unknown): ParseResult {
   if (!isRecord(input) || input.format !== SAVE_FORMAT) return fail('not an Isla Nube save')
@@ -131,6 +141,13 @@ function worldProblem(world: unknown): string | null {
       return `relationships of ${id}`
   }
 
+  if (!isRecord(world.minds)) return 'minds'
+  for (const id of VILLAGER_IDS) {
+    const mind = world.minds[id]
+    if (!isRecord(mind) || !isPlan(mind.plan)) return `mind of ${id}`
+    if (!Array.isArray(mind.memories) || !mind.memories.every(isMemory)) return `diary of ${id}`
+  }
+
   if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
   if (!Array.isArray(world.activeEvents) || !world.activeEvents.every(isRecord)) return 'events'
 
@@ -182,5 +199,25 @@ function isStructure(value: unknown): boolean {
     typeof value.complete === 'boolean' &&
     Array.isArray(value.builders) &&
     Array.isArray(value.residents)
+  )
+}
+
+function isPlan(value: unknown): boolean {
+  if (value === null) return true
+  return (
+    isRecord(value) &&
+    isInt(value.day) &&
+    (FOCUS_KINDS as readonly unknown[]).includes(value.focus) &&
+    (value.target === null || (VILLAGER_IDS as readonly unknown[]).includes(value.target)) &&
+    typeof value.why === 'string'
+  )
+}
+
+function isMemory(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isInt(value.tick) &&
+    value.kind === 'reflection' &&
+    typeof value.text === 'string'
   )
 }
