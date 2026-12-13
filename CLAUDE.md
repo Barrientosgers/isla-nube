@@ -298,6 +298,22 @@ user has reviewed and approved the changes.
     so there is no password, token or outside service. The address is never committed. Sending
     by itself could come later with the Node runner.
 
+- God mode (decided at the start of Phase 7):
+  - Miracles: rain (ends a drought), blessed harvest, calm a storm, and lightning (the cruel one:
+    destroys some stock, never badly harms a villager). Signs and dreams build on whispers.
+    Prophecies and commandments come from fixed lists, so the engine can check them.
+  - Faith rises with miracles, true prophecies and answered prayers, and falls with silence,
+    broken prophecies and cruelty. Luma starts doubtful.
+  - Obedience setting: Devoted, Faithful or Free will. Free will is the default.
+  - Shrine first, then a church: once enough villagers believe, they may build one with their
+    own wood and stone, and believers gather there. Coco may become a priest. Nobody is made to
+    attend.
+  - Rules handle faith and obedience; the local model only words things. Prayers are written in
+    the same call as the nightly diary, because the call budget is nearly used (measured: about
+    17 calls per island day at 0.5x; estimated room about 20).
+  - God powers are owner-only and marked as owner actions. Faith, prayers, the shrine and the
+    church appear only on an island where the owner has acted.
+
 ## Progress
 
 - Phases 0-4: done and merged. Live site deployed on every push to `main`. Phase 4 added the
@@ -315,6 +331,17 @@ user has reviewed and approved the changes.
     what you hear", 29 of 30 with one trusting line for all, 20 of 30 with a line per villager
     (Luma a skeptic). The model may still try to tell the villager a whisper names; the engine
     refuses.
+- Phase 7 (branch `phase-7-god-mode`):
+  1. In progress: docs (this section and the God mode decisions).
+  2. Engine: faith and miracles; save format 4.
+  3. Prayers.
+  4. Prophecies.
+  5. Commandments and the obedience setting.
+  6. Shrine, church, priest and thanks.
+  7. Creator tools screen and faith meters.
+  8. The angel and the email button.
+  9. Measured run and Chrome check.
+  10. Docs and PR #7.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
