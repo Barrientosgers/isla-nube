@@ -331,17 +331,18 @@ user has reviewed and approved the changes.
     what you hear", 29 of 30 with one trusting line for all, 20 of 30 with a line per villager
     (Luma a skeptic). The model may still try to tell the villager a whisper names; the engine
     refuses.
-- Phase 7 (branch `phase-7-god-mode`):
-  1. In progress: docs (this section and the God mode decisions).
-  2. Engine: faith and miracles; save format 4.
-  3. Prayers.
-  4. Prophecies.
-  5. Commandments and the obedience setting.
-  6. Shrine, church, priest and thanks.
-  7. Creator tools screen and faith meters.
-  8. The angel and the email button.
-  9. Measured run and Chrome check.
-  10. Docs and PR #7.
+- Phase 7: built on branch `phase-7-god-mode` (PR #7). Miracles, prophecies, commandments with
+  an obedience setting, faith, prayers, a shrine and church with Coco as priest, and the angel's
+  reports with an email link, all in the owner-only Creator tools panel. Save format 4.
+  - Faith grows half as fast from 70, and Luma never passes 60. A storm or drought prayer closes
+    without penalty if the weather ends by itself.
+  - Measured (seed 42, 0.5x, 6 island days, 8 GB M2): 95 villager calls, none failed, dropped or
+    refused; median 2.3 s (1.4 to 5.0 s); 10 of 10 prayers got the villager's own words; the
+    angel's greeting took 0.7 s. 2 prayers were answered and a shrine was built; no church yet.
+  - Measured with rules only (four islands, 56 days, a miracle every 4 days): shrine on days 9
+    to 11, church on days 21 to 34, and all 3 houses still built.
+  - The angel's model is told only whether the days were quiet, eventful or troubled. Given the
+    facts, it got them wrong (it called a storm over while it was still blowing).
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
@@ -354,6 +355,14 @@ user has reviewed and approved the changes.
     never change the world.
   - Replay export (Phase 10) must handle what owner marks do not cover: a lowered liking stays
     and can shape later, unmarked trades and talk. Words are marked for 3 days after a whisper.
+  - Replay export must also decide what to do with faith, prayers, the shrine and the church:
+    they exist only because the owner acted, so showing them shows that someone played god.
+  - With regular miracles, faith still reaches about 100 for everyone but Luma after 8 weeks.
+  - The "Build" commandment changes little (builders already build), mostly sending others for
+    wood.
+  - The owner can make their own prophecy come true, or calm a storm they started, and gain
+    faith. Left in on purpose.
+  - A prayer's words can drift from the need it was made for. The game goes by the need.
   - The log viewer covers model calls only and clears on reload. A viewer for every thought and
     action is not built.
   - On an 8 GB Mac, Local AI can slow badly when swap is nearly full (measured: calls up to
