@@ -15,6 +15,7 @@ import {
   SILENCE_DAYS,
 } from './miracles.ts'
 import { VILLAGER_IDS } from './cast.ts'
+import { checkProphecies, PROPHECIES, prophesy } from './prophecies.ts'
 
 describe('random events', () => {
   it('a storm lasts its days and then ends', () => {
@@ -222,5 +223,64 @@ describe('prayers', () => {
     world.villagers.mei.needs.food = 20
     step(world, {}, CALM)
     expect(world.faith.prayers.map((p) => p.from)).toContain('mei')
+  })
+})
+
+describe('prophecies', () => {
+  const storm = (world: ReturnType<typeof createWorld>) => {
+    triggerEvent(world, 'storm', 1)
+    checkProphecies(world)
+  }
+
+  it('lifts faith when it comes true, and counts as the Creator acting', () => {
+    const world = createWorld(1)
+    expect(prophesy(world, 'storm').ok).toBe(true)
+    expect(world.faith.lastActTick).toBe(world.tick)
+    storm(world)
+    expect(world.faith.prophecies[0]?.state).toBe('fulfilled')
+    expect(world.faith.levels.mei).toBe(40)
+    expect(world.faith.levels.luma).toBe(15)
+    expect(world.log.at(-1)).toMatchObject({ type: 'prophecy-fulfilled', owner: true })
+  })
+
+  it('breaks when time runs out, and costs faith', () => {
+    const world = createWorld(1)
+    prophesy(world, 'stranger')
+    world.tick += PROPHECIES.stranger.days * 24
+    checkProphecies(world)
+    expect(world.faith.prophecies[0]?.state).toBe('broken')
+    expect(world.faith.levels.mei).toBe(18)
+  })
+
+  it('reads a promise of fair weather the other way round', () => {
+    const calm = createWorld(1)
+    prophesy(calm, 'fair')
+    calm.tick += 3 * 24
+    checkProphecies(calm)
+    expect(calm.faith.prophecies[0]?.state).toBe('fulfilled')
+
+    const stormy = createWorld(1)
+    prophesy(stormy, 'fair')
+    storm(stormy)
+    expect(stormy.faith.prophecies[0]?.state).toBe('broken')
+  })
+
+  it('refuses a repeat, too many at once, or a storm already blowing', () => {
+    const world = createWorld(1)
+    prophesy(world, 'house')
+    expect(prophesy(world, 'house').ok).toBe(false)
+    prophesy(world, 'summit')
+    prophesy(world, 'festival')
+    expect(prophesy(world, 'stranger').ok).toBe(false)
+    const windy = createWorld(1)
+    triggerEvent(windy, 'storm', 1)
+    expect(prophesy(windy, 'storm').ok).toBe(false)
+  })
+
+  it('is settled as the island runs', () => {
+    const world = testWorld()
+    prophesy(world, 'stranger')
+    runHours(world, PROPHECIES.stranger.days * 24)
+    expect(world.faith.prophecies[0]?.state).toBe('broken')
   })
 })

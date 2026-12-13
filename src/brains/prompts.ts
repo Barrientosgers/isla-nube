@@ -25,6 +25,7 @@ import {
   type WorldState,
   recallableMemories,
   freshPrayer,
+  PROPHECIES,
   namedIn,
   HOURS_PER_DAY,
   WHISPER_DROP,
@@ -83,6 +84,9 @@ function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief'
     `You carry: ${inv.food} food, ${inv.wood} wood, ${inv.stone} stone, ${inv.shells} shells.`,
   )
   if (obs.events.length > 0) lines.push(`Happening on the island: ${obs.events.join(', ')}.`)
+  for (const p of world.faith.prophecies)
+    if (p.state === 'open')
+      lines.push(`A voice all heard has foretold: "${PROPHECIES[p.kind].words}"`)
 
   const memories = recallableMemories(world, self.id).slice(-RECENT_MEMORIES)
   if (memories.length > 0) lines.push(`From your diary: ${memories.map((m) => m.text).join(' | ')}`)

@@ -27,6 +27,7 @@ import { expireEvents, isEventActive, rollDailyEvent } from './events.ts'
 import { record, type LogEntry } from './log.ts'
 import { fadeFaith, offerPrayers, PRAYER_HOUR } from './miracles.ts'
 import { applyNeeds, checkCollapse, updateFire } from './needs.ts'
+import { checkProphecies } from './prophecies.ts'
 import { PLACES, PLACE_IDS } from './places.ts'
 import { randInt } from './rng.ts'
 import { clockAt, type Season } from './time.ts'
@@ -91,6 +92,8 @@ export function step(
   const next = clockAt(world.tick)
   if (next.hour === PRAYER_HOUR) offerPrayers(world)
   if (next.hour === 0) startNewDay(world, next.day, next.season, options.randomEvents ?? true)
+
+  checkProphecies(world)
 
   return world.log.slice(firstNew)
 }

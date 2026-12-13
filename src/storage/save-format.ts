@@ -20,6 +20,8 @@ import {
   PLACE_IDS,
   PRAYER_NEEDS,
   PRAYER_STATES,
+  PROPHECY_KINDS,
+  PROPHECY_STATES,
   RESOURCE_KINDS,
   VILLAGER_IDS,
   WORLD_VERSION,
@@ -246,7 +248,9 @@ function isFaith(value: unknown): boolean {
     (value.lastActTick === null || isInt(value.lastActTick)) &&
     Object.values(value.lastMiracle).every(isInt) &&
     Array.isArray(value.prayers) &&
-    value.prayers.every(isPrayer)
+    value.prayers.every(isPrayer) &&
+    Array.isArray(value.prophecies) &&
+    value.prophecies.every(isProphecy)
   )
 }
 
@@ -258,6 +262,16 @@ function isPrayer(value: unknown): boolean {
     (PRAYER_NEEDS as readonly unknown[]).includes(value.need) &&
     (PRAYER_STATES as readonly unknown[]).includes(value.state) &&
     typeof value.text === 'string'
+  )
+}
+
+function isProphecy(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isInt(value.tick) &&
+    isInt(value.deadline) &&
+    (PROPHECY_KINDS as readonly unknown[]).includes(value.kind) &&
+    (PROPHECY_STATES as readonly unknown[]).includes(value.state)
   )
 }
 

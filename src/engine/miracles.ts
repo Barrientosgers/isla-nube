@@ -16,6 +16,7 @@ import { endEvent, isEventActive } from './events.ts'
 import { record } from './log.ts'
 import { cleanText } from './minds.ts'
 import { PLACES } from './places.ts'
+import type { Prophecy } from './prophecies.ts'
 import { HOURS_PER_DAY } from './time.ts'
 import { clamp, type WorldState } from './world.ts'
 
@@ -45,6 +46,7 @@ export interface Faith {
   lastMiracle: Partial<Record<MiracleKind, number>>
   /** Oldest first. Only the newest MAX_PRAYERS are kept. */
   prayers: Prayer[]
+  prophecies: Prophecy[]
 }
 
 /** How each miracle moves faith. Lightning is the cruel one. */
@@ -99,7 +101,7 @@ export type MiracleResult = { ok: true } | { ok: false; reason: string }
 export function emptyFaith(): Faith {
   const levels = {} as Record<VillagerId, number>
   for (const id of VILLAGER_IDS) levels[id] = id === SKEPTIC ? SKEPTIC_START : START_FAITH
-  return { levels, lastActTick: null, lastMiracle: {}, prayers: [] }
+  return { levels, lastActTick: null, lastMiracle: {}, prayers: [], prophecies: [] }
 }
 
 /** Why this miracle would do nothing right now, or null if it can be performed. */
@@ -172,7 +174,7 @@ export function fadeFaith(world: WorldState): void {
 }
 
 /** Move one villager's faith. The skeptic is moved half as much. */
-function feel(world: WorldState, id: VillagerId, change: number): void {
+export function feel(world: WorldState, id: VillagerId, change: number): void {
   const felt = id === SKEPTIC ? change / 2 : change
   world.faith.levels[id] = clamp(world.faith.levels[id] + felt)
 }

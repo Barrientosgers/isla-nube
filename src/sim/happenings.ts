@@ -9,6 +9,7 @@ import {
   EVENTS,
   INVENTIONS,
   PLACES,
+  PROPHECIES,
   type LogEntry,
   type VillagerId,
 } from '../engine/index.ts'
@@ -59,6 +60,12 @@ export function describe(entry: LogEntry): string | null {
         calm: 'A miracle: the storm stops all at once.',
         lightning: 'Lightning strikes out of nowhere, and wood burns.',
       }[entry.miracle]
+    case 'prophesied':
+      return `A voice over the island: “${PROPHECIES[entry.prophecy].words}”`
+    case 'prophecy-fulfilled':
+      return `The prophecy came true: “${PROPHECIES[entry.prophecy].words}”`
+    case 'prophecy-broken':
+      return `The prophecy failed: “${PROPHECIES[entry.prophecy].words}”`
     case 'prayed':
       return `${name(entry.villager)} prays for ${PRAYED_FOR[entry.need]}.`
     case 'prayer-answered':
