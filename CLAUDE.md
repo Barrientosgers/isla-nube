@@ -275,14 +275,33 @@ user has reviewed and approved the changes.
   - Ollama accepts requests from `http://localhost:5173` by default and refuses
     `https://barrientosgers.github.io` (checked with curl headers), so `OLLAMA_ORIGINS` is not
     needed for local development.
+- Full cast and whispers (decided in Phase 6):
+  - All six villagers use the local model. This replaces "three AI villagers" above.
+  - With Local AI on, the island runs at 0.5x. Six plans and six diaries need at least 12 calls
+    per island day and 1x has room for about 10. The estimate of about 20 at 0.5x is arithmetic,
+    to be confirmed by a measured run. Rules mode keeps its speeds.
+  - Whispers and storyteller events are owner-only (local build) and marked in the log as owner
+    actions, including anything said because of a whisper, so replay export can remove them.
+  - A villager decides whether to believe, keep or spread a whisper. A believed whisper may
+    lower how they feel about another villager, by an amount the engine limits. This is the
+    first way grudges can appear.
+  - Whisper text is untrusted input: length-limited, shown as plain text only.
 
 ## Progress
 
 - Phases 0-4: done and merged. Live site deployed on every push to `main`. Phase 4 added the
   dashboards: shared news scoring, The Nube Times, History Book, conversations feed,
   relationship web, thought inspector and the tabbed side panel (all in `src/sim/` and `src/ui/`).
-- Phase 5 (branch `phase-5-ollama-brain`): steps 1 to 7 done, checked by hand in Chrome.
-  Next: PR #5.
+- Phase 5: done and merged (PR #5). Three AI villagers through Ollama in the local build.
+- Phase 6 (branch `phase-6-full-cast`):
+  1. In progress: docs (this section and the Phase 6 decisions).
+  2. Full cast: six AI villagers at a new 0.5x speed, then a measured real run.
+  3. Engine: whispers and storyteller events, marked in the log as owner actions; save format 3.
+  4. Whisper reactions: believe, keep or spread, with a rule-based fallback.
+  5. Owner panel: whisper, and trigger storm, drought, glowing stones or a stranger.
+  6. Budget controls (daily cap, pause AI) and a logs viewer.
+  7. Real run and a check in Chrome.
+  8. Docs and PR #6.
 - Known gaps:
   - With RuleBrain, relationships only rise, so grudges and rivals never appear yet. AI
     villagers' words do not change feelings either.
