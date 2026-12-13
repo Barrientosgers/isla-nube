@@ -61,6 +61,12 @@ export function Inspector({ controller, snapshot }: Props) {
             )}
           </p>
 
+          {view.plan && (
+            <p className="plan">
+              <strong>Today:</strong> {view.plan}
+            </p>
+          )}
+
           <h4>Needs</h4>
           <dl className="needs">
             {(Object.keys(NEED_LABELS) as (keyof Needs)[]).map((key) => (
@@ -107,6 +113,23 @@ export function Inspector({ controller, snapshot }: Props) {
             ))}
           </ul>
 
+          {view.diary.length > 0 && (
+            <>
+              <h4>Diary</h4>
+              <ol className="diary">
+                {view.diary.map((entry) => {
+                  const c = clockAt(entry.tick)
+                  return (
+                    <li key={entry.tick}>
+                      <span className="when">Night of day {c.day}</span>
+                      {entry.text}
+                    </li>
+                  )
+                })}
+              </ol>
+            </>
+          )}
+
           <h4>Recently</h4>
           {view.recent.length === 0 ? (
             <p className="muted">Nothing yet.</p>
@@ -127,7 +150,8 @@ export function Inspector({ controller, snapshot }: Props) {
             </ol>
           )}
           <p className="muted">
-            This is read from the island's log. Real memories arrive with AI villagers.
+            "Recently" is read from the island's log. The diary and plans are written by the local
+            AI model, only for the villagers using it.
           </p>
         </article>
       )}

@@ -176,6 +176,20 @@ export class Coprocessor {
     return this.status()
   }
 
+  /**
+   * Start over for a different island: forget queued jobs, waiting answers, today's
+   * plans and the call count. Answers still on their way are ignored. Stays on.
+   */
+  forget(): void {
+    this.generation++
+    this.queue = []
+    this.answers = []
+    this.planned = {}
+    this.reflected = {}
+    this.capDay = 0
+    this.callsToday = 0
+  }
+
   /** Switch off. Answers still on their way are ignored. */
   stop(): void {
     this.generation++
@@ -339,7 +353,7 @@ export class Coprocessor {
         job.record.attempts = result.attempts
         this.running = false
         if (generation !== this.generation) {
-          job.record.note = 'ignored: switched off meanwhile'
+          job.record.note = 'ignored: no longer needed'
           this.log(job.record)
         } else if (result.ok) {
           this.failures = 0

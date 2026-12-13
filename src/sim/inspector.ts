@@ -3,9 +3,9 @@
  * gathered from the world and its log into a plain object a screen can show.
  *
  * "Recently" is derived from the log: what the villager did and what happened
- * to them. It is not real memory (villagers do not remember anything yet; that
- * arrives with AI brains in Phase 5), and it only reaches back as far as the
- * log does, since old routine entries are trimmed from saves.
+ * to them, and it only reaches back as far as the log does, since old routine
+ * entries are trimmed from saves. Real memory is the diary (`world.minds`),
+ * written by the local AI model for the villagers that use it.
  */
 
 import {
@@ -13,7 +13,10 @@ import {
   PLACES,
   RESOURCE_KINDS,
   VILLAGER_IDS,
+  activePlan,
+  clockAt,
   goalProgress,
+  tickAtStartOfDay,
   type Inventory,
   type LogEntry,
   type Needs,
@@ -40,6 +43,11 @@ export interface Feeling {
   tier: Tier
 }
 
+export interface DiaryLine {
+  tick: number
+  text: string
+}
+
 export interface VillagerView {
   id: VillagerId
   name: string
@@ -56,6 +64,10 @@ export interface VillagerView {
   /** The latest thought, even after its bubble faded. */
   thought: string | null
   recent: RecentLine[]
+  /** Today's plan in a sentence (AI villagers only), or null. */
+  plan: string | null
+  /** The diary, newest first (AI villagers only; empty for the rest). */
+  diary: DiaryLine[]
   /** How this villager feels about each of the others, warmest first. */
   feelings: Feeling[]
 }
@@ -106,6 +118,9 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
           return null
       }
     }
+    case 'said':
+      if (entry.from === id) return `Says to ${name(entry.to)}: \u201c${entry.text}\u201d`
+      return entry.to === id ? `${name(entry.from)} says: \u201c${entry.text}\u201d` : null
     case 'arrived':
       return entry.villager === id ? `Arrives at ${PLACES[entry.place].name}` : null
     case 'collapsed':
@@ -149,6 +164,44 @@ function recentLines(log: LogEntry[], id: VillagerId): RecentLine[] {
   return lines
 }
 
+/** "Plans to socialize with Tavi: He looked lonely." */
+function planSentence(world: WorldState, id: VillagerId): string | null {
+  const plan = activePlan(world, id)
+  if (!plan) return null
+  const focus = {
+    food: 'find food',
+    wood: 'gather wood',
+    stone: 'mine stone',
+    build: 'build',
+    explore: 'explore',
+    invent: 'invent something',
+    socialize: 'spend time with others',
+    trade: 'trade',
+    perform: 'perform',
+    rest: 'rest',
+  }[plan.focus]
+  const target = plan.target ? ` (especially ${name(plan.target)})` : ''
+  return `Plans to ${focus}${target}.${plan.why ? ` ${plan.why}` : ''}`
+}
+
+/**
+ * Plain sentences about what `id` did today, oldest first, with repeats folded
+ * ("Gathers 2 food (x4)"). The model reads these when it writes its diary.
+ */
+export function dayLines(world: WorldState, id: VillagerId): string[] {
+  const since = tickAtStartOfDay(clockAt(world.tick).day)
+  const lines: { text: string; count: number }[] = []
+  for (const entry of world.log) {
+    if (entry.tick < since) continue
+    const text = lineFor(entry, id)
+    if (!text) continue
+    const last = lines.at(-1)
+    if (last && last.text === text) last.count++
+    else lines.push({ text, count: 1 })
+  }
+  return lines.map((l) => (l.count > 1 ? `${l.text} (x${l.count})` : l.text))
+}
+
 function whereIs(world: WorldState, id: VillagerId): string {
   const v = world.villagers[id]
   if (v.travel) return `Walking to ${PLACES[v.travel.to].name}`
@@ -185,6 +238,8 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     hasHome: v.homeId !== null,
     thought,
     recent: recentLines(world.log, id),
+    plan: planSentence(world, id),
+    diary: world.minds[id].memories.map((m) => ({ tick: m.tick, text: m.text })).toReversed(),
     feelings,
   }
 }

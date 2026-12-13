@@ -432,6 +432,79 @@ input {
   font-size: 0.9rem;
 }
 
+.minds {
+  margin-bottom: 1rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid #263150;
+}
+
+.minds h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+
+.minds .muted {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+}
+
+.minds-status {
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--muted);
+  background: #0f1420;
+  font-size: 0.9rem;
+}
+
+.minds-status.ready {
+  border-left-color: #6fcf97;
+}
+
+.minds-status.down,
+.minds-status.no-model {
+  border-left-color: #e8975a;
+}
+
+.calllog {
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.calllog summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.calllog ol {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.plan {
+  margin: 0.6rem 0 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--accent);
+  background: #0f1420;
+  font-size: 0.9rem;
+}
+
+.diary {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.feed li.said {
+  font-style: italic;
+}
+
 .tablist {
   display: flex;
   flex-wrap: wrap;

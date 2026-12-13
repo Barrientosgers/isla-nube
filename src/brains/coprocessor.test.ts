@@ -320,6 +320,28 @@ describe('failures and fallback', () => {
   })
 })
 
+describe('forget (a different island)', () => {
+  it('drops waiting answers, plans and the call count, and stays on', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    co.forget()
+    expect(co.status().callsToday).toBe(0)
+    expect(co.status().state).toBe('ready')
+    // The old island's answers never reach the new one.
+    const fresh = createWorld(2)
+    at(fresh, 2, 9)
+    co.beforeHour(fresh)
+    expect(activePlan(fresh, 'mei')).toBeNull()
+    await co.idle()
+    // ...and the new island is asked for its own plans (a second round of three).
+    expect(f.stats().calls).toBe(6)
+  })
+})
+
 describe('safety and logging', () => {
   it('logs every call with its outcome', async () => {
     const world = createWorld(1)

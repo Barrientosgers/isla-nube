@@ -17,6 +17,7 @@ import {
   clockAt,
   createWorld,
   type EventKind,
+  type LogEntry,
   type VillagerId,
   type WorldState,
 } from '../engine/index.ts'
@@ -55,6 +56,18 @@ export interface Happening {
   text: string
 }
 
+/**
+ * Something that thinks in the background for some villagers (the AI
+ * coprocessor). The controller only tells it when an hour begins and ends; it
+ * never waits for it.
+ */
+export interface MindsHook {
+  beforeHour(world: WorldState): void
+  afterHour(world: WorldState, entries: readonly LogEntry[]): void
+  /** The island changed: drop anything that belonged to the old one. */
+  forget(): void
+}
+
 export interface Snapshot {
   seed: number
   tick: number
@@ -85,14 +98,21 @@ export class SimulationController {
   private tickListeners = new Set<(tick: number) => void>()
   private snapshot!: Snapshot
   private readonly brains: BrainMap<SyncBrain>
+  private minds: MindsHook | null = null
 
   constructor(seed: number, brains: BrainMap<SyncBrain> = allRuleBrains()) {
     this.brains = brains
     this.reset(seed)
   }
 
+  /** Plug in (or, with null, remove) the background thinker. Dev builds only, for now. */
+  attachMinds(minds: MindsHook | null): void {
+    this.minds = minds
+  }
+
   /** Start a brand-new island. */
   reset(seed: number): void {
+    this.minds?.forget()
     this.world = createWorld(seed)
     this.previous = this.positions()
     this.thoughts = {}
@@ -107,6 +127,7 @@ export class SimulationController {
    * Per-session extras (thought bubbles, the ticker) start empty.
    */
   load(world: WorldState, speed: number = 1): void {
+    this.minds?.forget()
     this.world = world
     this.speed = SPEEDS.find((s) => s === speed) ?? 1
     this.previous = this.positions()
@@ -220,7 +241,10 @@ export class SimulationController {
 
   private runOneHour(): void {
     this.previous = this.positions()
+    // Answers that arrived since the last hour are applied now, before anyone decides.
+    this.minds?.beforeHour(this.world)
     const { decisions, entries } = runHourSync(this.world, this.brains)
+    this.minds?.afterHour(this.world, entries)
     for (const id of VILLAGER_IDS) {
       const d = decisions[id]
       const quiet = d?.action.type === 'idle' || d?.action.type === 'sleep'
