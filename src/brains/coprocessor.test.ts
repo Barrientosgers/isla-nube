@@ -72,8 +72,9 @@ const talk = (villager: VillagerId, to: VillagerId, tick: number): LogEntry => (
   action: { type: 'talk', with: to },
 })
 
+/** Most tests use three thinkers, to keep the call counts small and readable. */
 async function readyCo(client: ChatClient, options = {}) {
-  const co = new Coprocessor(client, options)
+  const co = new Coprocessor(client, { villagers: ['coco', 'tavi', 'mei'], ...options })
   await co.start()
   return co
 }
@@ -106,6 +107,27 @@ describe('start', () => {
     co.beforeHour(world)
     expect(f.stats().calls).toBe(0)
     expect(co.status().state).toBe('off')
+  })
+})
+
+describe('the full cast', () => {
+  it('is the default: all six get a plan and a diary, with nothing dropped', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = new Coprocessor(f.client)
+    await co.start()
+    expect(co.status().message).toContain('all six villagers')
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    at(world, 2, 21)
+    co.beforeHour(world)
+    await co.idle()
+    const count = (kind: string) => co.calls.filter((c) => c.kind === kind && c.ok).length
+    // Six for today, six for tomorrow, six diaries.
+    expect(count('plan')).toBe(12)
+    expect(count('reflect')).toBe(6)
+    expect(co.calls.some((c) => c.note.startsWith('dropped'))).toBe(false)
   })
 })
 
@@ -472,7 +494,7 @@ describe('the daily talk budget', () => {
   it('asks for two spoken lines a day, then starts again the next day', async () => {
     const world = createWorld(1)
     const f = fakeClient()
-    const co = await readyCo(f.client)
+    const co = await readyCo(f.client, { talksPerDay: 2 })
     at(world, 2, 12)
     co.afterHour(world, [talk('mei', 'tavi', 1), talk('coco', 'mei', 1), talk('tavi', 'coco', 1)])
     at(world, 2, 18)

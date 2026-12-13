@@ -137,8 +137,8 @@ function Island({ started }: { started: StartUp }) {
         </Tabs>
         <p className="about">
           Six AI villagers with no memories, no rules and no shared language. They think with simple
-          rules (RuleBrain); on a local build, three of them can think with a free local AI model.
-          Everything runs on your computer, for free.
+          rules (RuleBrain); on a local build, they can think with a free local AI model. Everything
+          runs on your computer, for free.
         </p>
       </aside>
       {away && <WelcomeBack away={away} onClose={closeAway} />}

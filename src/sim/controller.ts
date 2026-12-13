@@ -27,7 +27,8 @@ import { describe } from './happenings.ts'
 /** A fresh random seed for a new island (UI only; the engine never uses Math.random). */
 export const randomSeed = () => Math.floor(Math.random() * 1_000_000) + 1
 
-export const SPEEDS = [1, 2, 5, 20] as const
+/** 0.5x exists for Local AI: six model-driven villagers need the slower day. */
+export const SPEEDS = [0.5, 1, 2, 5, 20] as const
 export type Speed = (typeof SPEEDS)[number]
 
 /** Never run more than this many hours in one frame (e.g. after a hidden tab). */

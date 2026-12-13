@@ -20,6 +20,7 @@
 
 import {
   CAST,
+  VILLAGER_IDS,
   addReflection,
   clockAt,
   activePlan,
@@ -70,21 +71,21 @@ export interface CoprocessorOptions {
   /** Consecutive failed calls before giving up for a while. */
   maxFailures: number
   /**
-   * Most spoken lines asked per island day. The model has room for about 8 or 9 calls a
-   * day at 1x (measured), and plans and diaries need 6, so talk gets the remaining 2.
+   * Most spoken lines asked per island day. At 0.5x a day has room for about 20 calls
+   * (estimate), and six plans and six diaries need 12, which leaves some for talk.
    */
   talksPerDay: number
 }
 
 export const DEFAULT_COPROCESSOR: CoprocessorOptions = {
-  villagers: ['coco', 'tavi', 'mei'],
+  villagers: VILLAGER_IDS,
   capPerDay: 40,
   summarizeDay: () => [],
   now: () => Date.now(),
-  maxQueue: 8,
+  maxQueue: 16,
   retryAfterHours: 6,
   maxFailures: 3,
-  talksPerDay: 2,
+  talksPerDay: 4,
 }
 
 export type CoState = 'off' | 'checking' | 'ready' | 'down' | 'no-model'
@@ -123,9 +124,9 @@ const TALK_STALE_HOURS = 12
 /** Diary entries are written around bedtime. */
 const REFLECT_FROM_HOUR = 21
 /**
- * From this hour on, ask for tomorrow's plans. Three plans take roughly 7 island hours at
- * 1x (measured), so starting at 16:00 lets them arrive before midnight and be in place
- * when the day begins. Asking in the morning left plans landing between 08:00 and 16:00.
+ * From this hour on, ask for tomorrow's plans. Six plans take roughly 7 island hours at
+ * 0.5x, so starting at 16:00 lets them arrive before midnight and be in place when the
+ * day begins. Asking in the morning left plans landing between 08:00 and 16:00 (measured).
  */
 const PLAN_AHEAD_FROM_HOUR = 16
 /**
@@ -367,6 +368,7 @@ export class Coprocessor {
   }
 
   private names(): string {
+    if (this.options.villagers.length === VILLAGER_IDS.length) return 'all six villagers'
     const names = this.options.villagers.map((id) => CAST[id].name)
     return names.length > 1
       ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
