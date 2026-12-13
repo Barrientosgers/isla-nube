@@ -14,6 +14,8 @@ import {
   CAST,
   VILLAGER_IDS,
   activePlan,
+  obeyedCommandment,
+  type CommandKind,
   clockAt,
   goalProgress,
   inventionsLeft,
@@ -64,6 +66,8 @@ export interface Companion {
 
 /** Everything one villager can know at this moment. */
 export interface Observation {
+  /** The Creator's commandment this villager is following, if any. */
+  commandment: CommandKind | null
   seed: number
   clock: Clock
   self: {
@@ -151,5 +155,6 @@ export function observe(world: WorldState, id: VillagerId): Observation {
     festivalPossible: !recentFestival(world),
     inventionsLeft: inventionsLeft(world),
     plan: activePlan(world, id),
+    commandment: obeyedCommandment(world, id),
   }
 }

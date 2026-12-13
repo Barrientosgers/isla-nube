@@ -6,6 +6,7 @@
 
 import {
   CAST,
+  COMMANDMENTS,
   EVENTS,
   INVENTIONS,
   PLACES,
@@ -60,6 +61,10 @@ export function describe(entry: LogEntry): string | null {
         calm: 'A miracle: the storm stops all at once.',
         lightning: 'Lightning strikes out of nowhere, and wood burns.',
       }[entry.miracle]
+    case 'commanded': {
+      const heeded = entry.obey.length === 0 ? 'Nobody heeds it' : `${list(entry.obey)} will obey`
+      return `A commandment: “${COMMANDMENTS[entry.command]}” ${heeded}.`
+    }
     case 'prophesied':
       return `A voice over the island: “${PROPHECIES[entry.prophecy].words}”`
     case 'prophecy-fulfilled':

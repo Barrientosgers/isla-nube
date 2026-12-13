@@ -12,6 +12,7 @@
  */
 
 import { VILLAGER_IDS, type VillagerId } from './cast.ts'
+import type { Commandment, Obedience } from './commandments.ts'
 import { endEvent, isEventActive } from './events.ts'
 import { record } from './log.ts'
 import { cleanText } from './minds.ts'
@@ -47,6 +48,8 @@ export interface Faith {
   /** Oldest first. Only the newest MAX_PRAYERS are kept. */
   prayers: Prayer[]
   prophecies: Prophecy[]
+  commandment: Commandment | null
+  obedience: Obedience
 }
 
 /** How each miracle moves faith. Lightning is the cruel one. */
@@ -101,7 +104,15 @@ export type MiracleResult = { ok: true } | { ok: false; reason: string }
 export function emptyFaith(): Faith {
   const levels = {} as Record<VillagerId, number>
   for (const id of VILLAGER_IDS) levels[id] = id === SKEPTIC ? SKEPTIC_START : START_FAITH
-  return { levels, lastActTick: null, lastMiracle: {}, prayers: [], prophecies: [] }
+  return {
+    levels,
+    lastActTick: null,
+    lastMiracle: {},
+    prayers: [],
+    prophecies: [],
+    commandment: null,
+    obedience: 'free',
+  }
 }
 
 /** Why this miracle would do nothing right now, or null if it can be performed. */

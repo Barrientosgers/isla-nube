@@ -12,11 +12,13 @@
  */
 
 import {
+  COMMAND_KINDS,
   compactLog,
   diaryDay,
   emptyFaith,
   emptyMinds,
   FOCUS_KINDS,
+  OBEDIENCE_KINDS,
   PLACE_IDS,
   PRAYER_NEEDS,
   PRAYER_STATES,
@@ -250,7 +252,9 @@ function isFaith(value: unknown): boolean {
     Array.isArray(value.prayers) &&
     value.prayers.every(isPrayer) &&
     Array.isArray(value.prophecies) &&
-    value.prophecies.every(isProphecy)
+    value.prophecies.every(isProphecy) &&
+    isCommandment(value.commandment) &&
+    (OBEDIENCE_KINDS as readonly unknown[]).includes(value.obedience)
   )
 }
 
@@ -272,6 +276,16 @@ function isProphecy(value: unknown): boolean {
     isInt(value.deadline) &&
     (PROPHECY_KINDS as readonly unknown[]).includes(value.kind) &&
     (PROPHECY_STATES as readonly unknown[]).includes(value.state)
+  )
+}
+
+function isCommandment(value: unknown): boolean {
+  if (value === null) return true
+  return (
+    isRecord(value) &&
+    isInt(value.tick) &&
+    isInt(value.until) &&
+    (COMMAND_KINDS as readonly unknown[]).includes(value.kind)
   )
 }
 

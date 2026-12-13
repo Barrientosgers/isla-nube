@@ -28,6 +28,7 @@ const NOTABLE_TYPES: ReadonlySet<LogType> = new Set<LogType>([
   'fire-out',
   'trade',
   'miracle',
+  'commanded',
   'prophesied',
   'prophecy-fulfilled',
   'prophecy-broken',

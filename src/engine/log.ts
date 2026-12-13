@@ -9,6 +9,7 @@
  * a JSON round trip unchanged.
  */
 
+import type { CommandKind } from './commandments.ts'
 import type { MiracleKind, PrayerNeed } from './miracles.ts'
 import type { ProphecyKind } from './prophecies.ts'
 import type { Action, RejectReason } from './actions.ts'
@@ -69,6 +70,7 @@ export type LogEvent =
   | { type: 'prophesied'; prophecy: ProphecyKind }
   | { type: 'prophecy-fulfilled'; prophecy: ProphecyKind }
   | { type: 'prophecy-broken'; prophecy: ProphecyKind }
+  | { type: 'commanded'; command: CommandKind; obey: VillagerId[] }
   | { type: 'whispered'; to: VillagerId; text: string }
   | {
       type: 'whisper-decided'

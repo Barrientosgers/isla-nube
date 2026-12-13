@@ -25,6 +25,9 @@ import {
   type WorldState,
   recallableMemories,
   freshPrayer,
+  activeCommandment,
+  obeyedCommandment,
+  COMMANDMENTS,
   PROPHECIES,
   namedIn,
   HOURS_PER_DAY,
@@ -84,6 +87,11 @@ function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief'
     `You carry: ${inv.food} food, ${inv.wood} wood, ${inv.stone} stone, ${inv.shells} shells.`,
   )
   if (obs.events.length > 0) lines.push(`Happening on the island: ${obs.events.join(', ')}.`)
+  const order = activeCommandment(world)
+  if (order) {
+    const heeds = obeyedCommandment(world, self.id) ? 'You mean to obey.' : 'You will not obey.'
+    lines.push(`The Creator has commanded: "${COMMANDMENTS[order.kind]}" ${heeds}`)
+  }
   for (const p of world.faith.prophecies)
     if (p.state === 'open')
       lines.push(`A voice all heard has foretold: "${PROPHECIES[p.kind].words}"`)
