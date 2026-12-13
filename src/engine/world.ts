@@ -13,13 +13,14 @@ import { VILLAGER_IDS, type VillagerId } from './cast.ts'
 import type { InventionId } from './inventions.ts'
 import type { LogEntry } from './log.ts'
 import { emptyMinds, type Minds } from './minds.ts'
+import { emptyFaith, type Faith } from './miracles.ts'
 import { PLACES, PLACE_IDS, type PlaceId } from './places.ts'
 import { emptyInventory, type Inventory, type ResourceKind } from './resources.ts'
 import { randInt, seedRng, type RngState } from './rng.ts'
 import { START_HOUR } from './time.ts'
 
 /** Bump when the shape of WorldState changes, so old saves can be migrated. */
-export const WORLD_VERSION = 3
+export const WORLD_VERSION = 4
 
 /** All needs run from 0 (desperate) to 100 (fully satisfied). */
 export interface Needs {
@@ -118,6 +119,8 @@ export interface WorldState {
   relationships: Relationships
   /** Plans and diaries of AI villagers (empty for villagers on RuleBrain). */
   minds: Minds
+  /** How much each villager believes in the Creator. */
+  faith: Faith
   activeEvents: ActiveEvent[]
   /** Whether the village fire burned this hour. */
   fireLit: boolean
@@ -175,6 +178,7 @@ export function createWorld(seed: number): WorldState {
     structures: [],
     relationships,
     minds: emptyMinds(),
+    faith: emptyFaith(),
     activeEvents: [],
     fireLit: false,
     milestones: {

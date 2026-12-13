@@ -4,6 +4,7 @@ import {
   addReflection,
   createWorld,
   emptyMinds,
+  performMiracle,
   sendWhisper,
   setPlan,
   WORLD_VERSION,
@@ -184,5 +185,30 @@ describe('save version 3: whispers and diary days', () => {
     const bad = copy(createSave(world, { speed: 1 }, 1))
     bad.world.minds.tavi.whispers[0]!.stance = 'unsure' as never
     expect(parseSave(bad)).toStrictEqual({ ok: false, reason: 'bad world: whispers to tavi' })
+  })
+})
+
+describe('save version 4: faith', () => {
+  it('upgrades a version 3 save with untouched faith', () => {
+    const world = createWorld(5)
+    const old = copy(createSave(world, { speed: 1 }, 1)) as unknown as {
+      version: number
+      world: Record<string, unknown>
+    }
+    old.version = 3
+    old.world.version = 3
+    delete old.world.faith
+    const result = parseSave(old)
+    expect(result.ok && result.save.world).toStrictEqual(world)
+  })
+
+  it('keeps faith through save and load, and refuses a damaged one', () => {
+    const world = createWorld(5)
+    performMiracle(world, 'lightning')
+    const save = copy(createSave(world, { speed: 1 }, 1))
+    const result = parseSave(save)
+    expect(result.ok && result.save.world.faith).toStrictEqual(world.faith)
+    save.world.faith.levels.mei = 'devout' as never
+    expect(parseSave(save)).toStrictEqual({ ok: false, reason: 'bad world: faith' })
   })
 })

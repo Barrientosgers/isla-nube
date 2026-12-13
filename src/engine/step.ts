@@ -25,6 +25,7 @@ import {
 import { VILLAGER_IDS, type VillagerId } from './cast.ts'
 import { expireEvents, isEventActive, rollDailyEvent } from './events.ts'
 import { record, type LogEntry } from './log.ts'
+import { fadeFaith } from './miracles.ts'
 import { applyNeeds, checkCollapse, updateFire } from './needs.ts'
 import { PLACES, PLACE_IDS } from './places.ts'
 import { randInt } from './rng.ts'
@@ -135,6 +136,7 @@ function startNewDay(world: WorldState, day: number, season: Season, randomEvent
   m.noHungerStreak = m.hungryToday ? 0 : m.noHungerStreak + 1
   m.hungryToday = false
 
+  fadeFaith(world)
   record(world, { type: 'day-started', day, season })
   if (randomEvents) rollDailyEvent(world, season)
 }

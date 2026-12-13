@@ -9,6 +9,7 @@
  * a JSON round trip unchanged.
  */
 
+import type { MiracleKind } from './miracles.ts'
 import type { Action, RejectReason } from './actions.ts'
 import type { VillagerId } from './cast.ts'
 import type { InventionId } from './inventions.ts'
@@ -60,6 +61,7 @@ export type LogEvent =
   | { type: 'planned'; villager: VillagerId; focus: Focus; target: VillagerId | null; why: string }
   | { type: 'said'; from: VillagerId; to: VillagerId; text: string }
   | { type: 'reflected'; villager: VillagerId; text: string }
+  | { type: 'miracle'; miracle: MiracleKind }
   | { type: 'whispered'; to: VillagerId; text: string }
   | {
       type: 'whisper-decided'

@@ -4,6 +4,7 @@ import { PLACES } from './places.ts'
 import { step } from './step.ts'
 import { CALM, runHours, setTime, testWorld } from './test-utils.ts'
 import { createWorld } from './world.ts'
+import { fadeFaith, performMiracle, REPEAT_DAYS, SILENCE_DAYS } from './miracles.ts'
 
 describe('random events', () => {
   it('a storm lasts its days and then ends', () => {
@@ -68,5 +69,85 @@ describe('random events', () => {
 
   it('describes every event', () => {
     for (const info of Object.values(EVENTS)) expect(info.description.length).toBeGreaterThan(0)
+  })
+})
+
+describe('miracles', () => {
+  it('ends the drought with rain and the storm with calm, and refuses when pointless', () => {
+    const world = createWorld(1)
+    expect(performMiracle(world, 'rain')).toStrictEqual({
+      ok: false,
+      reason: 'there is no drought',
+    })
+    expect(performMiracle(world, 'calm').ok).toBe(false)
+    triggerEvent(world, 'drought', 3)
+    triggerEvent(world, 'storm', 3)
+    expect(performMiracle(world, 'rain').ok).toBe(true)
+    expect(performMiracle(world, 'calm').ok).toBe(true)
+    expect(world.activeEvents).toStrictEqual([])
+    expect(world.log.at(-1)).toMatchObject({ type: 'event-ended', owner: true })
+  })
+
+  it('fills the berry bushes, within a limit', () => {
+    const world = createWorld(1)
+    world.places['berry-fields'].stock.food = 55
+    expect(performMiracle(world, 'harvest').ok).toBe(true)
+    expect(world.places['berry-fields'].stock.food).toBe(80)
+    expect(performMiracle(world, 'harvest').ok).toBe(false)
+  })
+
+  it('burns stored wood first, then trees, and never harms a villager', () => {
+    const world = createWorld(1)
+    world.stockpile.wood = 4
+    const before = JSON.stringify(world.villagers)
+    performMiracle(world, 'lightning')
+    expect(world.stockpile.wood).toBe(0)
+    const trees = world.places.forest.stock.wood!
+    performMiracle(world, 'lightning')
+    expect(world.places.forest.stock.wood).toBe(trees - 10)
+    expect(JSON.stringify(world.villagers)).toBe(before)
+  })
+})
+
+describe('faith', () => {
+  it('rises with a miracle, half as much for the skeptic, and is marked as the owner\u2019s', () => {
+    const world = createWorld(1)
+    world.places['berry-fields'].stock.food = 0
+    performMiracle(world, 'harvest')
+    expect(world.faith.levels.mei).toBe(38)
+    expect(world.faith.levels.luma).toBe(14)
+    expect(world.log.at(-1)).toMatchObject({ type: 'miracle', owner: true })
+  })
+
+  it('is not raised again by the same miracle soon after, but cruelty always counts', () => {
+    const world = createWorld(1)
+    world.places['berry-fields'].stock.food = 0
+    performMiracle(world, 'harvest')
+    performMiracle(world, 'harvest')
+    expect(world.faith.levels.mei).toBe(38)
+    performMiracle(world, 'lightning')
+    performMiracle(world, 'lightning')
+    expect(world.faith.levels.mei).toBe(18)
+
+    world.tick += REPEAT_DAYS * 24
+    world.places['berry-fields'].stock.food = 0
+    performMiracle(world, 'harvest')
+    expect(world.faith.levels.mei).toBe(26)
+  })
+
+  it('fades only after a long silence, and never on an untouched island', () => {
+    const untouched = createWorld(1)
+    untouched.tick += 100 * 24
+    fadeFaith(untouched)
+    expect(untouched.faith.levels.mei).toBe(30)
+
+    const world = createWorld(1)
+    performMiracle(world, 'lightning')
+    world.tick += (SILENCE_DAYS - 1) * 24
+    fadeFaith(world)
+    expect(world.faith.levels.mei).toBe(20)
+    world.tick += 24
+    fadeFaith(world)
+    expect(world.faith.levels.mei).toBe(19)
   })
 })

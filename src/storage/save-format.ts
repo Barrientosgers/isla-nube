@@ -14,6 +14,7 @@
 import {
   compactLog,
   diaryDay,
+  emptyFaith,
   emptyMinds,
   FOCUS_KINDS,
   PLACE_IDS,
@@ -24,7 +25,7 @@ import {
 } from '../engine/index.ts'
 
 export const SAVE_FORMAT = 'isla-nube-save'
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 export interface SaveSettings {
   /** Simulation speed when the island was saved (1 = one island hour per second). */
@@ -70,6 +71,12 @@ const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<strin
     world: isRecord(save.world)
       ? { ...save.world, version: 3, minds: withWhispers(save.world.minds) }
       : save.world,
+  }),
+  // Version 4 added faith. Nobody had acted as the Creator yet.
+  3: (save) => ({
+    ...save,
+    version: 4,
+    world: isRecord(save.world) ? { ...save.world, version: 4, faith: emptyFaith() } : save.world,
   }),
 }
 
@@ -173,6 +180,8 @@ function worldProblem(world: unknown): string | null {
     if (!Array.isArray(mind.whispers) || !mind.whispers.every(isWhisper)) return `whispers to ${id}`
   }
 
+  if (!isFaith(world.faith)) return 'faith'
+
   if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
   if (!Array.isArray(world.activeEvents) || !world.activeEvents.every(isRecord)) return 'events'
 
@@ -224,6 +233,16 @@ function isStructure(value: unknown): boolean {
     typeof value.complete === 'boolean' &&
     Array.isArray(value.builders) &&
     Array.isArray(value.residents)
+  )
+}
+
+function isFaith(value: unknown): boolean {
+  if (!isRecord(value) || !isRecord(value.levels) || !isRecord(value.lastMiracle)) return false
+  const { levels } = value
+  return (
+    VILLAGER_IDS.every((id) => isFiniteNumber(levels[id])) &&
+    (value.lastActTick === null || isInt(value.lastActTick)) &&
+    Object.values(value.lastMiracle).every(isInt)
   )
 }
 

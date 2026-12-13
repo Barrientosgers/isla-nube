@@ -50,6 +50,13 @@ export function describe(entry: LogEntry): string | null {
     }
     case 'event-started':
       return `${EVENTS[entry.event].name}: ${EVENTS[entry.event].description}`
+    case 'miracle':
+      return {
+        rain: 'A miracle: rain falls on the parched island.',
+        harvest: 'A miracle: the berry bushes are suddenly heavy with fruit.',
+        calm: 'A miracle: the storm stops all at once.',
+        lightning: 'Lightning strikes out of nowhere, and wood burns.',
+      }[entry.miracle]
     case 'whisper-decided': {
       // Only in the owner's build: the public site has no whispers.
       let text = `${name(entry.villager)} ${entry.believed ? 'believes' : 'doubts'} a whisper`

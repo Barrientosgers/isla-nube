@@ -96,6 +96,14 @@ export function rollDailyEvent(world: WorldState, season: Season): void {
   }
 }
 
+/** End an ongoing event early. False if that kind is not happening. */
+export function endEvent(world: WorldState, kind: EventKind, byOwner = false): boolean {
+  if (!isEventActive(world, kind)) return false
+  world.activeEvents = world.activeEvents.filter((e) => e.kind !== kind)
+  record(world, { type: 'event-ended', event: kind }, byOwner)
+  return true
+}
+
 /** Remove events whose time is up. */
 export function expireEvents(world: WorldState): void {
   const ended = world.activeEvents.filter((e) => e.endsTick <= world.tick)
