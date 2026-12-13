@@ -13,6 +13,7 @@
 
 import {
   BUILD_COSTS,
+  checkVisitorName,
   COMMAND_KINDS,
   compactLog,
   diaryDay,
@@ -27,12 +28,13 @@ import {
   PROPHECY_STATES,
   RESOURCE_KINDS,
   VILLAGER_IDS,
+  VISITOR_LOOKS,
   WORLD_VERSION,
   type WorldState,
 } from '../engine/index.ts'
 
 export const SAVE_FORMAT = 'isla-nube-save'
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 
 export interface SaveSettings {
   /** Simulation speed when the island was saved (1 = one island hour per second). */
@@ -84,6 +86,12 @@ const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<strin
     ...save,
     version: 4,
     world: isRecord(save.world) ? { ...save.world, version: 4, faith: emptyFaith() } : save.world,
+  }),
+  // Version 5 added the visitor. Nobody had joined yet.
+  4: (save) => ({
+    ...save,
+    version: 5,
+    world: isRecord(save.world) ? { ...save.world, version: 5, visitor: null } : save.world,
   }),
 }
 
@@ -188,6 +196,7 @@ function worldProblem(world: unknown): string | null {
   }
 
   if (!isFaith(world.faith)) return 'faith'
+  if (world.visitor !== null && !isVisitor(world.visitor)) return 'visitor'
 
   if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
   if (!Array.isArray(world.activeEvents) || !world.activeEvents.every(isRecord)) return 'events'
@@ -241,6 +250,23 @@ function isStructure(value: unknown): boolean {
     typeof value.complete === 'boolean' &&
     Array.isArray(value.builders) &&
     Array.isArray(value.residents)
+  )
+}
+
+function isVisitor(value: unknown): boolean {
+  if (!isRecord(value) || !isRecord(value.needs)) return false
+  const { needs, travel } = value
+  const name = checkVisitorName(value.name)
+  return (
+    name.ok &&
+    name.name === value.name &&
+    (VISITOR_LOOKS as readonly unknown[]).includes(value.look) &&
+    isInt(value.arrivedTick) &&
+    isPlace(value.location) &&
+    (travel === null || (isRecord(travel) && isPlace(travel.to) && isInt(travel.hoursLeft))) &&
+    ['food', 'warmth', 'happiness', 'energy'].every((need) => isFiniteNumber(needs[need])) &&
+    isInventory(value.inventory) &&
+    isInt(value.collapsedHours)
   )
 }
 

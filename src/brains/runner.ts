@@ -18,6 +18,7 @@ import {
 } from '../engine/index.ts'
 import { observe, type Brain, type Decision, type SyncBrain } from './brain.ts'
 import { ruleBrain } from './rule-brain.ts'
+import { careForVisitor } from './visitor-rule.ts'
 
 export type BrainMap<B extends Brain = Brain> = Record<VillagerId, B>
 
@@ -46,6 +47,11 @@ function toActions(decisions: Partial<Record<VillagerId, Decision>>): ActionMap 
   return actions
 }
 
+/** The owner's choice for the visitor if there is one, or else simple self-care. */
+function withVisitor(world: WorldState, options: StepOptions = {}): StepOptions {
+  return { ...options, visitor: options.visitor ?? careForVisitor(world) }
+}
+
 /** One hour with brains that may be async (e.g. a local AI model). */
 export async function runHour(
   world: WorldState,
@@ -58,7 +64,7 @@ export async function runHour(
   const answers = await Promise.all(ids.map((id, i) => brains[id].decide(observations[i])))
   const decisions: HourResult['decisions'] = {}
   ids.forEach((id, i) => (decisions[id] = answers[i]))
-  return { decisions, entries: step(world, toActions(decisions), options) }
+  return { decisions, entries: step(world, toActions(decisions), withVisitor(world, options)) }
 }
 
 /** One hour with brains that answer immediately. */
@@ -69,7 +75,7 @@ export function runHourSync(
 ): HourResult {
   const decisions: HourResult['decisions'] = {}
   for (const id of ready(world)) decisions[id] = brains[id].decide(observe(world, id))
-  return { decisions, entries: step(world, toActions(decisions), options) }
+  return { decisions, entries: step(world, toActions(decisions), withVisitor(world, options)) }
 }
 
 /** Run many hours on RuleBrain: used for tests, the CLI and "while you were away". */

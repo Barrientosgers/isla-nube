@@ -12,7 +12,7 @@ import { hasInvention } from './inventions.ts'
 import { record, type CollapseCause } from './log.ts'
 import { completeFire, homeOf } from './structures.ts'
 import type { Clock, Season } from './time.ts'
-import { clamp, type VillagerState, type WorldState } from './world.ts'
+import { clamp, type Needs, type VillagerState, type WorldState } from './world.ts'
 
 export const FOOD_PER_HOUR = { awake: 2, asleep: 1 }
 export const ENERGY_PER_HOUR = { awake: -3, asleep: 10 }
@@ -58,10 +58,13 @@ export function isSheltered(world: WorldState, v: VillagerState): boolean {
 export function updateFire(world: WorldState, clock: Clock): void {
   const wasLit = world.fireLit
   const fire = completeFire(world)
-  const someoneNeedsIt = VILLAGER_IDS.some((id) => {
-    const v = world.villagers[id]
-    return v.travel === null && v.location === 'village' && !homeOf(world, id)?.complete
-  })
+  const guest = world.visitor
+  const someoneNeedsIt =
+    (guest !== null && guest.travel === null && guest.location === 'village') ||
+    VILLAGER_IDS.some((id) => {
+      const v = world.villagers[id]
+      return v.travel === null && v.location === 'village' && !homeOf(world, id)?.complete
+    })
   const coldNight = clock.isNight && WARMTH_OUTDOORS[clock.season].night <= -2
   if (!fire || !coldNight || !someoneNeedsIt) {
     world.fireLit = false
@@ -85,11 +88,22 @@ export function applyNeeds(
   clock: Clock,
   asleep: boolean,
 ): void {
-  const n = v.needs
+  changeNeeds(world, v.needs, clock, asleep, isSheltered(world, v))
+  if (v.needs.food < HUNGRY) world.milestones.hungryToday = true
+}
+
+/** One hour of hunger, tiredness, weather and mood on anyone's needs. */
+export function changeNeeds(
+  world: WorldState,
+  n: Needs,
+  clock: Clock,
+  asleep: boolean,
+  sheltered: boolean,
+): void {
   n.food -= asleep ? FOOD_PER_HOUR.asleep : FOOD_PER_HOUR.awake
   n.energy += asleep ? ENERGY_PER_HOUR.asleep : ENERGY_PER_HOUR.awake
 
-  if (isSheltered(world, v)) {
+  if (sheltered) {
     n.warmth += WARMTH_SHELTERED
   } else {
     const rates = WARMTH_OUTDOORS[clock.season]
@@ -108,28 +122,34 @@ export function applyNeeds(
   n.warmth = clamp(n.warmth)
   n.energy = clamp(n.energy)
   n.happiness = clamp(n.happiness)
-
-  if (n.food < HUNGRY) world.milestones.hungryToday = true
 }
 
-/** Collapse a villager whose food, warmth or energy ran out. */
-export function checkCollapse(world: WorldState, v: VillagerState): void {
-  if (v.collapsedHours > 0) return
-  const cause: CollapseCause | null =
-    v.needs.food <= 0
-      ? 'hunger'
-      : v.needs.warmth <= 0
-        ? 'cold'
-        : v.needs.energy <= 0
-          ? 'exhaustion'
-          : null
-  if (cause === null) return
+/** What has run out, if anything. */
+export function collapseCause(n: Needs): CollapseCause | null {
+  if (n.food <= 0) return 'hunger'
+  if (n.warmth <= 0) return 'cold'
+  if (n.energy <= 0) return 'exhaustion'
+  return null
+}
 
+/** Put anyone's body into a collapse. */
+export function collapseBody(
+  v: Pick<VillagerState, 'travel' | 'needs' | 'collapsedHours'>,
+  cause: CollapseCause,
+): void {
   // A collapsed traveler stops where they started.
   v.travel = null
   v.collapsedHours = COLLAPSE.hours[cause]
   v.needs.happiness = clamp(v.needs.happiness - COLLAPSE.happinessLoss[cause])
   v.needs.food = Math.max(v.needs.food, COLLAPSE.recoverTo.food)
   v.needs.warmth = Math.max(v.needs.warmth, COLLAPSE.recoverTo.warmth)
+}
+
+/** Collapse a villager whose food, warmth or energy ran out. */
+export function checkCollapse(world: WorldState, v: VillagerState): void {
+  if (v.collapsedHours > 0) return
+  const cause = collapseCause(v.needs)
+  if (cause === null) return
+  collapseBody(v, cause)
   record(world, { type: 'collapsed', villager: v.id, cause })
 }

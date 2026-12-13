@@ -94,6 +94,10 @@ export function describe(entry: LogEntry): string | null {
       if (entry.told) text += `, and tells ${name(entry.told)}`
       return `${text}.`
     }
+    case 'washed-ashore':
+      return `A newcomer, ${entry.name}, washes ashore at the Old Shipwreck.`
+    case 'sailed-away':
+      return `${entry.name} sails away from the island.`
     case 'fire-out':
       return 'The village fire went out. There is no wood left in the stockpile.'
     default:

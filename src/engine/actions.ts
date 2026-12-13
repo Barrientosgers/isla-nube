@@ -188,12 +188,13 @@ export function offerValue(v: VillagerState, offer: Offer): number {
  * generous villagers and friends (and a markup for grudges).
  */
 export const defaultAcceptTrade: TradeJudge = (world, from, to, give, get) => {
-  const target = world.villagers[to]
-  const receives = offerValue(target, give)
-  const gives = offerValue(target, get)
-  const liking = world.relationships[to][from] ?? 0
-  const kindness = 1 - 0.3 * CAST[to].traits.generous - liking / 400
-  return receives >= gives * kindness
+  return fairTrade(world.villagers[to], give, get, world.relationships[to][from] ?? 0)
+}
+
+/** Whether `target` finds a trade fair, given how much they like who offers it. */
+export function fairTrade(target: VillagerState, give: Offer, get: Offer, liking: number): boolean {
+  const kindness = 1 - 0.3 * CAST[target.id].traits.generous - liking / 400
+  return offerValue(target, give) >= offerValue(target, get) * kindness
 }
 
 // ---------------------------------------------------------------------------
@@ -204,11 +205,11 @@ function reject(world: WorldState, v: VillagerState, action: Action, reason: Rej
   record(world, { type: 'rejected', villager: v.id, action, reason })
 }
 
-function hasGoods(inventory: Inventory, offer: Offer): boolean {
+export function hasGoods(inventory: Inventory, offer: Offer): boolean {
   return RESOURCE_KINDS.every((r) => inventory[r] >= (offer[r] ?? 0))
 }
 
-function moveGoods(from: Inventory, to: Inventory, offer: Offer): void {
+export function moveGoods(from: Inventory, to: Inventory, offer: Offer): void {
   for (const r of RESOURCE_KINDS) {
     const n = offer[r] ?? 0
     from[r] -= n
@@ -221,6 +222,42 @@ function companions(world: WorldState, v: VillagerState): VillagerState[] {
   return VILLAGER_IDS.map((id) => world.villagers[id]).filter(
     (o) => o.id !== v.id && isAvailable(o) && o.location === v.location,
   )
+}
+
+export type HarvestAction = Extract<Action, { type: HarvestVerb }>
+
+/** An hour of gathering, fishing, chopping or mining: what was gained, or why not. */
+export function harvest(
+  world: WorldState,
+  place: PlaceId,
+  action: HarvestAction,
+  inventory: Inventory,
+): Partial<Inventory> | RejectReason {
+  if (isEventActive(world, 'storm')) return 'storm'
+  const resource = action.type === 'gather' ? action.resource : undefined
+  const source = findSource(place, action.type, resource)
+  if (!source) return 'nothing-here'
+  const stock = world.places[place].stock
+  const available = stock[source.resource] ?? 0
+  const amount = Math.min(available, source.perHour + harvestBonus(world, action.type))
+  if (amount <= 0) return 'depleted'
+  stock[source.resource] = available - amount
+  inventory[source.resource] += amount
+  return { [source.resource]: amount }
+}
+
+/** One meal, from the pocket or else the Village stockpile. Null if eaten. */
+export function eat(
+  world: WorldState,
+  body: Pick<VillagerState, 'location' | 'needs' | 'inventory'>,
+): RejectReason | null {
+  if (body.needs.food >= 95) return 'not-hungry'
+  const fromStockpile = body.inventory.food === 0
+  if (fromStockpile && (body.location !== 'village' || world.stockpile.food === 0)) return 'no-food'
+  if (fromStockpile) world.stockpile.food -= 1
+  else body.inventory.food -= 1
+  body.needs.food = clamp(body.needs.food + FOOD_PER_MEAL)
+  return null
 }
 
 /** Apply one proposed (already parsed) action for an available villager. */
@@ -252,23 +289,9 @@ export function resolveAction(
     case 'fish':
     case 'chop':
     case 'mine': {
-      if (storm) return reject(world, v, action, 'storm')
-      const verb: HarvestVerb = action.type
-      const resource = action.type === 'gather' ? action.resource : undefined
-      const source = findSource(v.location, verb, resource)
-      if (!source) return reject(world, v, action, 'nothing-here')
-      const stock = world.places[v.location].stock
-      const available = stock[source.resource] ?? 0
-      const amount = Math.min(available, source.perHour + harvestBonus(world, verb))
-      if (amount <= 0) return reject(world, v, action, 'depleted')
-      stock[source.resource] = available - amount
-      v.inventory[source.resource] += amount
-      record(world, {
-        type: 'action',
-        villager: v.id,
-        action,
-        gained: { [source.resource]: amount },
-      })
+      const gained = harvest(world, v.location, action, v.inventory)
+      if (typeof gained === 'string') return reject(world, v, action, gained)
+      record(world, { type: 'action', villager: v.id, action, gained })
       return
     }
 
@@ -321,14 +344,8 @@ export function resolveAction(
     }
 
     case 'eat': {
-      if (v.needs.food >= 95) return reject(world, v, action, 'not-hungry')
-      const fromStockpile = v.inventory.food === 0
-      if (fromStockpile && (v.location !== 'village' || world.stockpile.food === 0)) {
-        return reject(world, v, action, 'no-food')
-      }
-      if (fromStockpile) world.stockpile.food -= 1
-      else v.inventory.food -= 1
-      v.needs.food = clamp(v.needs.food + FOOD_PER_MEAL)
+      const problem = eat(world, v)
+      if (problem) return reject(world, v, action, problem)
       record(world, { type: 'action', villager: v.id, action, spent: { food: 1 } })
       return
     }

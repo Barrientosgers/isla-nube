@@ -18,9 +18,10 @@ import { PLACES, PLACE_IDS, type PlaceId } from './places.ts'
 import { emptyInventory, type Inventory, type ResourceKind } from './resources.ts'
 import { randInt, seedRng, type RngState } from './rng.ts'
 import { START_HOUR } from './time.ts'
+import type { Visitor } from './visitor.ts'
 
 /** Bump when the shape of WorldState changes, so old saves can be migrated. */
-export const WORLD_VERSION = 4
+export const WORLD_VERSION = 5
 
 /** All needs run from 0 (desperate) to 100 (fully satisfied). */
 export interface Needs {
@@ -121,6 +122,8 @@ export interface WorldState {
   minds: Minds
   /** How much each villager believes in the Creator. */
   faith: Faith
+  /** The owner living undercover, or null when nobody has joined. */
+  visitor: Visitor | null
   activeEvents: ActiveEvent[]
   /** Whether the village fire burned this hour. */
   fireLit: boolean
@@ -179,6 +182,7 @@ export function createWorld(seed: number): WorldState {
     relationships,
     minds: emptyMinds(),
     faith: emptyFaith(),
+    visitor: null,
     activeEvents: [],
     fireLit: false,
     milestones: {

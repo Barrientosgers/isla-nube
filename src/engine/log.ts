@@ -72,6 +72,24 @@ export type LogEvent =
   | { type: 'prophecy-broken'; prophecy: ProphecyKind }
   | { type: 'commanded'; command: CommandKind; obey: VillagerId[] }
   | { type: 'gathering'; attendees: VillagerId[]; leader: VillagerId | null }
+  | { type: 'washed-ashore'; name: string }
+  | { type: 'sailed-away'; name: string }
+  | { type: 'visitor-moved'; place: PlaceId }
+  | { type: 'visitor-collapsed'; cause: CollapseCause }
+  | { type: 'visitor-recovered' }
+  | {
+      type: 'visitor-action'
+      action: Action
+      gained?: Partial<Inventory>
+      spent?: Partial<Inventory>
+    }
+  | { type: 'visitor-rejected'; action: Action; reason: RejectReason }
+  | {
+      type: 'visitor-traded'
+      with: VillagerId
+      give: Partial<Inventory>
+      get: Partial<Inventory>
+    }
   | { type: 'whispered'; to: VillagerId; text: string }
   | {
       type: 'whisper-decided'

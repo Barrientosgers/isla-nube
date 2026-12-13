@@ -600,6 +600,16 @@ input {
   width: 100%;
 }
 
+.owner .side-of-trade {
+  display: flex;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.owner .side-of-trade input {
+  width: 4rem;
+}
+
 .owner .picker button[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);

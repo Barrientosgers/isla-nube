@@ -19,6 +19,12 @@ import {
   createWorld,
   type EventKind,
   type LogEntry,
+  type VisitorAction,
+  type VisitorLook,
+  type VisitorResult,
+  arriveVisitor,
+  isVisitorFree,
+  leaveVisitor,
   type VillagerId,
   type WorldState,
   sendWhisper,
@@ -98,6 +104,10 @@ export interface Snapshot {
   selected: VillagerId | null
   /** Weather and other ongoing events, for the status bar. */
   events: EventKind[]
+  /** What the owner chose for their visitor to do next hour. */
+  choice: VisitorAction | null
+  /** The island waits for the owner to choose before the next hour. */
+  holding: boolean
 }
 
 export class SimulationController {
@@ -111,6 +121,8 @@ export class SimulationController {
   private carryMs = 0
   private paused = false
   private speed: Speed = 1
+  private choice: VisitorAction | null = null
+  private holding = false
   private selected: VillagerId | null = null
   private happenings: Happening[] = []
   private nextHappeningId = 1
@@ -137,6 +149,7 @@ export class SimulationController {
     this.previous = this.positions()
     this.thoughts = {}
     this.happenings = []
+    this.choice = null
     this.carryMs = 0
     this.publish()
   }
@@ -153,6 +166,7 @@ export class SimulationController {
     this.previous = this.positions()
     this.thoughts = {}
     this.happenings = []
+    this.choice = null
     this.carryMs = 0
     this.publish()
   }
@@ -189,6 +203,10 @@ export class SimulationController {
     let hours = 0
     // The small tolerance absorbs floating-point drift (0.1 + 0.2 !== 0.3).
     while (this.carryMs >= MS_PER_HOUR - EPSILON && hours < MAX_HOURS_PER_FRAME) {
+      if (this.waitingForOwner()) {
+        this.carryMs = 0
+        break
+      }
       this.carryMs = Math.max(0, this.carryMs - MS_PER_HOUR)
       this.runOneHour()
       hours++
@@ -246,6 +264,30 @@ export class SimulationController {
     })
   }
 
+  /** The owner joins the island as an ordinary newcomer. */
+  arrive(name: string, look: VisitorLook): VisitorResult {
+    let result: VisitorResult = { ok: false, reason: '' }
+    this.actAsOwner((world) => (result = arriveVisitor(world, name, look)).ok)
+    return result
+  }
+
+  leave(): void {
+    this.choice = null
+    this.actAsOwner((world) => leaveVisitor(world).ok)
+  }
+
+  /** What the visitor will do next hour (null: look after themselves). */
+  choose(action: VisitorAction | null): void {
+    this.choice = action
+    this.publish()
+  }
+
+  /** Whether the island should wait whenever the visitor has nothing to do. */
+  setHolding(holding: boolean): void {
+    this.holding = holding
+    this.publish()
+  }
+
   /** Open (or, with null, close) the inspector for a villager. */
   select(id: VillagerId | null): void {
     if (id === this.selected) return
@@ -284,6 +326,10 @@ export class SimulationController {
 
   // --- Internals -----------------------------------------------------------
 
+  private waitingForOwner(): boolean {
+    return this.holding && this.choice === null && isVisitorFree(this.world)
+  }
+
   private positions(): Record<VillagerId, Point> {
     const out = {} as Record<VillagerId, Point>
     for (const id of VILLAGER_IDS) out[id] = positionOf(this.world, id)
@@ -297,7 +343,9 @@ export class SimulationController {
     this.minds?.beforeHour(this.world)
     decideWhispersByRule(this.world, (id) => this.minds?.handlesWhisper(id, this.world) ?? false)
     const settled = this.world.log.slice(before)
-    const { decisions, entries } = runHourSync(this.world, this.brains)
+    const visitor = this.choice ?? undefined
+    this.choice = null
+    const { decisions, entries } = runHourSync(this.world, this.brains, { visitor })
     this.minds?.afterHour(this.world, entries)
     for (const id of VILLAGER_IDS) {
       const d = decisions[id]
@@ -351,6 +399,8 @@ export class SimulationController {
       happenings: [...this.happenings],
       selected: this.selected,
       events: this.world.activeEvents.map((e) => e.kind),
+      choice: this.choice,
+      holding: this.holding,
     }
     for (const listener of this.listeners) listener()
   }
