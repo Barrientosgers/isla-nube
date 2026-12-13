@@ -44,6 +44,7 @@ export function IslandCanvas({ controller }: Props) {
       render(ctx, fitMap(size.width, size.height), {
         world: controller.world,
         previous: controller.previous,
+        previousVisitor: controller.previousVisitor,
         progress: controller.progress,
         thoughtOf: (id) => controller.visibleThought(id),
         selected: controller.getSnapshot().selected,

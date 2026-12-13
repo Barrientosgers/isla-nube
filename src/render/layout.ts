@@ -56,6 +56,22 @@ export function positionOf(world: WorldState, id: VillagerId): Point {
   return { x: center.x + (i - (here.length - 1) / 2) * SPOT_GAP, y: center.y + SPOT_DROP }
 }
 
+/** The newcomer stands a little below the villagers' row. */
+const VISITOR_DROP = 5.5
+
+/** Where the newcomer is, in map units, or null if nobody has joined. */
+export function visitorPosition(world: WorldState): Point | null {
+  const v = world.visitor
+  if (!v) return null
+  if (v.travel) {
+    const total = travelHours(v.location, v.travel.to)
+    const done = (total - v.travel.hoursLeft) / total
+    return lerpPoint(placePoint(v.location), placePoint(v.travel.to), done)
+  }
+  const center = placePoint(v.location)
+  return { x: center.x, y: center.y + SPOT_DROP + VISITOR_DROP }
+}
+
 /** Village building plots, as offsets from the Village center (map units). */
 const HOUSE_PLOTS: Point[] = [
   { x: -11, y: -3 },

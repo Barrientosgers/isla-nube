@@ -3,7 +3,7 @@
  * Pure functions, so they can be tested without a canvas.
  */
 
-import { DAYLIGHT, type Season, type VillagerId } from '../engine/index.ts'
+import { DAYLIGHT, type Season, type VillagerId, type VisitorLook } from '../engine/index.ts'
 
 type Rgb = [number, number, number]
 
@@ -121,4 +121,12 @@ export const VILLAGER_LOOKS: Record<VillagerId, VillagerLook> = {
   mei: { body: '#f1ece4', accent: '#f3b6c3', ears: 'long' }, // rabbit: cream with pink ears
   coco: { body: '#e2533f', accent: '#f6c445', ears: 'crest' }, // parrot: red with a yellow crest
   gizmo: { body: '#8a5a35', accent: '#e8c07a', ears: 'small' }, // beaver: brown with big teeth
+}
+
+/** The newcomer's looks: the same body as a villager, in other animals. */
+export const NEWCOMER_LOOKS: Record<VisitorLook, VillagerLook> = {
+  fox: { body: '#d9772f', accent: '#fbf3e0', ears: 'pointy' },
+  otter: { body: '#6d4f3a', accent: '#d9b98c', ears: 'small' },
+  frog: { body: '#5fa85a', accent: '#d8f0a8', ears: 'round' },
+  mouse: { body: '#a9a4b0', accent: '#f3b6c3', ears: 'round' },
 }

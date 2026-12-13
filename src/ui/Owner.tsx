@@ -12,6 +12,7 @@ import {
 import type { SimulationController } from '../sim/controller.ts'
 import { whisperReports, type WhisperReport } from '../sim/inspector.ts'
 import { God } from './God.tsx'
+import { Newcomer } from './Newcomer.tsx'
 
 /** How many of the latest whispers are listed. */
 const LISTED = 5
@@ -97,6 +98,8 @@ export function Owner({ controller }: { controller: SimulationController }) {
       </div>
 
       <God controller={controller} />
+
+      <Newcomer controller={controller} />
     </details>
   )
 }

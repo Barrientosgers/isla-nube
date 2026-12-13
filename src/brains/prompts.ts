@@ -32,12 +32,14 @@ import {
   COMMANDMENTS,
   PROPHECIES,
   namedIn,
+  visitorTalk,
   HOURS_PER_DAY,
   WHISPER_DROP,
   WHISPER_TRACE_DAYS,
   type Whisper,
 } from '../engine/index.ts'
 import { observe, type Observation } from './brain.ts'
+import { creatorView, doubtView, revealedView } from './creator-talk.ts'
 
 export interface Prompt {
   system: string
@@ -80,6 +82,8 @@ function persona(obs: Observation): string {
 function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief' = 'full'): string {
   const { self } = obs
   const lines = [`It is ${formatClock(obs.clock)}. You are at ${placeName(self.location)}.`]
+  const told = revealedView(world, self.id)
+  if (told) lines.push(told)
   if (detail === 'brief') return [...lines, ...heard(world, self.id)].join('\n')
 
   const n = self.needs
@@ -273,6 +277,40 @@ export function whisperPrompt(world: WorldState, id: VillagerId, whisper: Whispe
     .map((o) => `To you, ${CAST[o].name} is ${feelingWord(world.relationships[id][o] ?? 0)}.`)
     .join(' ')
   const user = `${situation(world, obs)}\n${source}: "${whisper.text}"\n${feelings}\nWhat do you do with it?`
+  return { system, user }
+}
+
+/** Earlier lines of this conversation the model is reminded of. */
+const RECALLED_LINES = 4
+
+/**
+ * What a villager answers the newcomer. Reply shape: { say }. The prompt never
+ * says who the newcomer really is, so no villager can give it away.
+ */
+export function visitorPrompt(world: WorldState, id: VillagerId, text: string): Prompt {
+  const obs = observe(world, id)
+  const name = world.visitor?.name ?? 'a stranger'
+  const system =
+    `${persona(obs)} ` +
+    'Reply with one JSON object and nothing else, with exactly one key: ' +
+    '"say" (one or two short sentences you say out loud, in character). ' +
+    `Only talk about things that exist on the island. ${NO_STATS}`
+  // The newcomer's latest line is the question itself, so it is not repeated as history.
+  const earlier = visitorTalk(world, id)
+    .slice(0, -1)
+    .slice(-RECALLED_LINES)
+    .map((line) => `${line.mine ? name : 'You'}: "${line.text}"`)
+  const user = [
+    situation(world, obs),
+    world.revelation
+      ? `${name} is talking with you.`
+      : `${name}, a newcomer who washed ashore, is talking with you. You do not know them well.`,
+    creatorView(world, id),
+    ...[doubtView(world, id)].filter((line) => line !== null),
+    ...earlier,
+    `${name} says: "${text}"`,
+    'What do you say back?',
+  ].join('\n')
   return { system, user }
 }
 

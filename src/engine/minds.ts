@@ -143,7 +143,7 @@ export function setPlan(world: WorldState, id: VillagerId, raw: unknown): MindRe
   const why = cleanText(raw.why, MAX_WHY) ?? ''
 
   world.minds[id].plan = { day: clockAt(world.tick).day, focus: raw.focus, target, why }
-  const marked = underWhisper(world, id)
+  const marked = swayedByOwner(world, id)
   record(world, { type: 'planned', villager: id, focus: raw.focus, target, why }, marked)
   return { ok: true }
 }
@@ -158,6 +158,14 @@ export function activePlan(world: WorldState, id: VillagerId): Plan | null {
 export function underWhisper(world: WorldState, id: VillagerId): boolean {
   const since = world.tick - WHISPER_TRACE_DAYS * HOURS_PER_DAY
   return world.minds[id].whispers.some((w) => w.tick > since)
+}
+
+/**
+ * Whether the owner's doing is shaping what `id` thinks and says, so that it must
+ * be marked: a recent whisper, or (for good) the reveal.
+ */
+function swayedByOwner(world: WorldState, id: VillagerId): boolean {
+  return world.revelation !== null || underWhisper(world, id)
 }
 
 /** Whether `id` was recently told something by a villager who has a whisper on their mind. */
@@ -178,7 +186,7 @@ function heardFromWhispered(world: WorldState, id: VillagerId): boolean {
  */
 export function recallableMemories(world: WorldState, id: VillagerId): Memory[] {
   const { memories } = world.minds[id]
-  return underWhisper(world, id) ? memories : memories.filter((m) => !m.owner)
+  return swayedByOwner(world, id) ? memories : memories.filter((m) => !m.owner)
 }
 
 /** The island day a diary written at `tick` is about. */
@@ -197,7 +205,7 @@ export function addReflection(
   const text = cleanText(raw, MAX_REFLECTION)
   if (!text) return { ok: false, reason: 'reflection is empty' }
 
-  const marked = underWhisper(world, id) || heardFromWhispered(world, id)
+  const marked = swayedByOwner(world, id) || heardFromWhispered(world, id)
   const memory: Memory = { tick: world.tick, day, kind: 'reflection', text }
   if (marked) memory.owner = true
   const { memories } = world.minds[id]
@@ -219,7 +227,7 @@ export function recordSaid(
   const text = cleanText(raw, MAX_SAID)
   if (!text) return { ok: false, reason: 'nothing was said' }
 
-  record(world, { type: 'said', from, to, text }, underWhisper(world, from))
+  record(world, { type: 'said', from, to, text }, swayedByOwner(world, from))
   return { ok: true }
 }
 

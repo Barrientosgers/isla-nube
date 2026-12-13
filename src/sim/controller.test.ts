@@ -265,6 +265,7 @@ describe('SimulationController.attachMinds', () => {
         },
         handlesWhisper: () => false,
         narrate: () => Promise.resolve(null),
+        reply: () => Promise.resolve(null),
         forget: () => calls.push('forget'),
       },
     }
@@ -372,5 +373,28 @@ describe('god powers', () => {
     expect(published).toBe(4)
     expect(c.world.faith.obedience).toBe('devoted')
     expect(c.getSnapshot().happenings).toHaveLength(3)
+  })
+})
+
+describe('the owner as a newcomer', () => {
+  it('waits for a choice when asked to, then runs on', () => {
+    const controller = new SimulationController(1)
+    expect(controller.arrive('Pip', 'fox').ok).toBe(true)
+    controller.setHolding(true)
+    const start = controller.world.tick
+    for (let i = 0; i < 8; i++) controller.advance(250)
+    expect(controller.world.tick).toBe(start)
+    controller.choose({ type: 'sleep' })
+    for (let i = 0; i < 8; i++) controller.advance(250)
+    expect(controller.world.tick).toBe(start + 1)
+    expect(controller.getSnapshot().choice).toBeNull()
+  })
+
+  it('leaves the island running for everyone who has not joined', () => {
+    const controller = new SimulationController(1)
+    controller.setHolding(true)
+    const start = controller.world.tick
+    for (let i = 0; i < 4; i++) controller.advance(250)
+    expect(controller.world.tick).toBe(start + 1)
   })
 })

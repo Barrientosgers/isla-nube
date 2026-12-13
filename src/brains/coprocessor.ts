@@ -36,6 +36,7 @@ import {
   type MindResult,
   type VillagerId,
   type WorldState,
+  MAX_SAID,
 } from '../engine/index.ts'
 import type { ChatResult, Health } from './ollama-client.ts'
 import {
@@ -48,6 +49,7 @@ import {
   reflectionPrompt,
   whisperPrompt,
   angelPrompt,
+  visitorPrompt,
   type Mood,
   type Occasion,
   type Prompt,
@@ -63,7 +65,7 @@ export interface ChatClient {
   unload?(): Promise<void>
 }
 
-export type JobKind = 'whisper' | 'plan' | 'talk' | 'reflect' | 'angel'
+export type JobKind = 'whisper' | 'plan' | 'talk' | 'reflect' | 'angel' | 'reply'
 
 export interface CoprocessorOptions {
   /** Who thinks with the model. */
@@ -159,7 +161,14 @@ const whisperKey = (w: Whisper) => `${w.tick}|${w.from}|${w.text}`
  * Lowest runs first. A whisper is the owner waiting to see what happens. A spoken line goes stale within hours, while a diary entry can still
  * be written the next day, so talk is ahead of diaries.
  */
-const PRIORITY: Record<JobKind, number> = { angel: 0, whisper: 0, plan: 1, talk: 2, reflect: 3 }
+const PRIORITY: Record<JobKind, number> = {
+  angel: 0,
+  reply: 0,
+  whisper: 0,
+  plan: 1,
+  talk: 2,
+  reflect: 3,
+}
 
 /** A moment at which an AI villager has something to say. */
 interface Speech {
@@ -169,7 +178,7 @@ interface Speech {
 }
 
 interface Job {
-  kind: Exclude<JobKind, 'angel'>
+  kind: Exclude<JobKind, 'angel' | 'reply'>
   villager: VillagerId
   /** The listener, for talk jobs. */
   to: VillagerId | null
@@ -328,32 +337,52 @@ export class Coprocessor {
   // --- The owner's report ------------------------------------------------------
 
   /**
-   * Ask for the angel's opening to a report, outside the villagers' queue
-   * because the owner is waiting. It counts against the daily limit and is
-   * logged. Null if the model is off, paused, over the limit or fails.
+   * Ask for the angel's opening to a report. Null if the model is off, paused,
+   * over the limit or fails.
    */
-  async narrate(mood: Mood, tick: number): Promise<string | null> {
+  narrate(mood: Mood, tick: number): Promise<string | null> {
+    return this.askNow('angel', 'angel', tick, angelPrompt(mood), 'opening', MAX_OPENING)
+  }
+
+  /** What a villager answers the newcomer. Null as for `narrate`. */
+  reply(world: WorldState, id: VillagerId, text: string): Promise<string | null> {
+    if (!this.options.villagers.includes(id)) return Promise.resolve(null)
+    const prompt = visitorPrompt(world, id, text)
+    return this.askNow('reply', id, world.tick, prompt, 'say', MAX_SAID)
+  }
+
+  /**
+   * A call the owner is waiting for: it goes straight to the model, ahead of the
+   * villagers' queue. It counts against the daily limit and is logged.
+   */
+  private async askNow(
+    kind: 'angel' | 'reply',
+    villager: VillagerId | 'angel',
+    tick: number,
+    prompt: Prompt,
+    key: string,
+    max: number,
+  ): Promise<string | null> {
     if (this.state !== 'ready' || this.paused || this.callsToday >= this.cap) return null
     this.callsToday++
-    const prompt = angelPrompt(mood)
     const startedAt = this.options.now()
     const result = await this.client
       .chatJson(prompt.system, prompt.user)
       .catch((): ChatResult => ({ ok: false, reason: 'the call failed unexpectedly', attempts: 1 }))
-    const opening = result.ok ? cleanText(result.value.opening, MAX_OPENING) : null
+    const words = result.ok ? cleanText(result.value[key], max) : null
     this.log({
       tick,
       day: clockAt(tick).day,
-      kind: 'angel',
-      villager: 'angel',
+      kind,
+      villager,
       ok: result.ok,
       note: result.ok ? 'answered' : result.reason,
       attempts: result.attempts,
       ms: Math.round(this.options.now() - startedAt),
-      applied: opening !== null,
+      applied: words !== null,
       answer: result.ok ? JSON.stringify(result.value).slice(0, MAX_ANSWER_LOGGED) : '',
     })
-    return opening
+    return words
   }
 
   // --- The two hooks the controller calls each hour ----------------------------

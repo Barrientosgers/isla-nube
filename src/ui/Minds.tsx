@@ -30,6 +30,7 @@ const KINDS: Record<JobKind, string> = {
   talk: 'Talk',
   reflect: 'Diaries',
   angel: 'Angel',
+  reply: 'Replies to you',
 }
 
 function CallLine({ call }: { call: CallRecord }) {

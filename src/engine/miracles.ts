@@ -18,6 +18,7 @@ import { record } from './log.ts'
 import { cleanText } from './minds.ts'
 import { PLACES } from './places.ts'
 import type { Prophecy } from './prophecies.ts'
+import { noticeMiracle } from './suspicion.ts'
 import { HOURS_PER_DAY } from './time.ts'
 import { clamp, type WorldState } from './world.ts'
 
@@ -149,6 +150,7 @@ export function performMiracle(world: WorldState, kind: MiracleKind): MiracleRes
   if (kind === 'calm') endEvent(world, 'storm', true)
   if (kind === 'harvest') bless(world)
   if (kind === 'lightning') strike(world)
+  noticeMiracle(world, kind)
   moveFaith(world, kind)
   answerPrayers(world, kind)
   return { ok: true }

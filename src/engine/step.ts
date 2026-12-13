@@ -29,8 +29,10 @@ import { fadeFaith, offerPrayers, PRAYER_HOUR } from './miracles.ts'
 import { applyNeeds, checkCollapse, updateFire } from './needs.ts'
 import { checkProphecies } from './prophecies.ts'
 import { PLACES, PLACE_IDS } from './places.ts'
+import { fadeSuspicion } from './suspicion.ts'
 import { randInt } from './rng.ts'
 import { clockAt, type Season } from './time.ts'
+import { passVisitorHour, resolveVisitorAction } from './visitor.ts'
 import { isAvailable, type WorldState } from './world.ts'
 import { GATHERING_HOUR, holdGathering } from './worship.ts'
 
@@ -42,6 +44,8 @@ export interface StepOptions {
   acceptTrade?: TradeJudge
   /** Roll for random events at midnight. Defaults to true; tests turn it off. */
   randomEvents?: boolean
+  /** The visitor's action this hour, if any. Untrusted, like the others. */
+  visitor?: unknown
 }
 
 /** Advance one hour. Returns the log entries written during this hour. */
@@ -60,6 +64,8 @@ export function step(
   }
   const wasCollapsed = new Set(VILLAGER_IDS.filter((id) => world.villagers[id].collapsedHours > 0))
   for (const id of wasCollapsed) ctx.asleep.add(id)
+
+  const visitorSleeps = resolveVisitorAction(world, options.visitor)
 
   // Who may act is decided once, before anyone moves.
   const ready = VILLAGER_IDS.filter((id) => isAvailable(world.villagers[id]))
@@ -87,6 +93,8 @@ export function step(
       checkCollapse(world, v)
     }
   }
+
+  passVisitorHour(world, clock, visitorSleeps)
 
   world.tick += 1
   expireEvents(world)
@@ -143,6 +151,7 @@ function startNewDay(world: WorldState, day: number, season: Season, randomEvent
   m.hungryToday = false
 
   fadeFaith(world)
+  fadeSuspicion(world)
   record(world, { type: 'day-started', day, season })
   if (randomEvents) rollDailyEvent(world, season)
 }

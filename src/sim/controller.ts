@@ -10,6 +10,7 @@
  * in the controls changes, never 60 times a second.
  */
 
+import { ruleReply } from '../brains/creator-talk.ts'
 import { decideWhispersByRule } from '../brains/rule-brain.ts'
 import { allRuleBrains, runHourSync, type BrainMap } from '../brains/runner.ts'
 import type { SyncBrain } from '../brains/brain.ts'
@@ -19,6 +20,15 @@ import {
   createWorld,
   type EventKind,
   type LogEntry,
+  type VisitorAction,
+  type VisitorLook,
+  type VisitorResult,
+  arriveVisitor,
+  isVisitorFree,
+  leaveVisitor,
+  revealVisitor,
+  sayToVillager,
+  answerVisitor,
   type VillagerId,
   type WorldState,
   sendWhisper,
@@ -33,7 +43,7 @@ import {
   triggerEvent,
   type MindResult,
 } from '../engine/index.ts'
-import { positionOf, type Point } from '../render/layout.ts'
+import { positionOf, visitorPosition, type Point } from '../render/layout.ts'
 import type { Mood } from '../brains/prompts.ts'
 import { describe, whisperThought } from './happenings.ts'
 
@@ -84,6 +94,8 @@ export interface MindsHook {
   handlesWhisper(id: VillagerId, world: WorldState): boolean
   /** Words for the angel's report, or null if the model cannot give any. */
   narrate(mood: Mood, tick: number): Promise<string | null>
+  /** A villager's answer to the newcomer, or null if the model cannot give any. */
+  reply(world: WorldState, id: VillagerId, text: string): Promise<string | null>
   /** The island changed: drop anything that belonged to the old one. */
   forget(): void
 }
@@ -98,12 +110,19 @@ export interface Snapshot {
   selected: VillagerId | null
   /** Weather and other ongoing events, for the status bar. */
   events: EventKind[]
+  /** What the owner chose for their visitor to do next hour. */
+  choice: VisitorAction | null
+  /** The island waits for the owner to choose before the next hour. */
+  holding: boolean
+  /** The villager whose answer to the owner is on its way. */
+  replying: VillagerId | null
 }
 
 export class SimulationController {
   world!: WorldState
   /** Villager positions (map units) before the last step, for interpolation. */
   previous!: Record<VillagerId, Point>
+  previousVisitor: Point | null = null
   thoughts: Partial<Record<VillagerId, Thought>> = {}
   /** Total real time this controller has been advanced, in ms. */
   elapsedMs = 0
@@ -111,6 +130,9 @@ export class SimulationController {
   private carryMs = 0
   private paused = false
   private speed: Speed = 1
+  private choice: VisitorAction | null = null
+  private holding = false
+  private replying: VillagerId | null = null
   private selected: VillagerId | null = null
   private happenings: Happening[] = []
   private nextHappeningId = 1
@@ -135,8 +157,11 @@ export class SimulationController {
     this.minds?.forget()
     this.world = createWorld(seed)
     this.previous = this.positions()
+    this.previousVisitor = visitorPosition(this.world)
     this.thoughts = {}
     this.happenings = []
+    this.choice = null
+    this.replying = null
     this.carryMs = 0
     this.publish()
   }
@@ -151,8 +176,11 @@ export class SimulationController {
     this.world = world
     this.speed = SPEEDS.find((s) => s === speed) ?? 1
     this.previous = this.positions()
+    this.previousVisitor = visitorPosition(this.world)
     this.thoughts = {}
     this.happenings = []
+    this.choice = null
+    this.replying = null
     this.carryMs = 0
     this.publish()
   }
@@ -189,6 +217,10 @@ export class SimulationController {
     let hours = 0
     // The small tolerance absorbs floating-point drift (0.1 + 0.2 !== 0.3).
     while (this.carryMs >= MS_PER_HOUR - EPSILON && hours < MAX_HOURS_PER_FRAME) {
+      if (this.waitingForOwner()) {
+        this.carryMs = 0
+        break
+      }
       this.carryMs = Math.max(0, this.carryMs - MS_PER_HOUR)
       this.runOneHour()
       hours++
@@ -246,6 +278,56 @@ export class SimulationController {
     })
   }
 
+  /** The owner joins the island as an ordinary newcomer. */
+  arrive(name: string, look: VisitorLook): VisitorResult {
+    let result: VisitorResult = { ok: false, reason: '' }
+    this.actAsOwner((world) => (result = arriveVisitor(world, name, look)).ok)
+    return result
+  }
+
+  leave(): void {
+    this.choice = null
+    this.actAsOwner((world) => leaveVisitor(world).ok)
+  }
+
+  /** Tell the island who the newcomer really is. It cannot be undone. */
+  reveal(): void {
+    this.actAsOwner((world) => revealVisitor(world).ok)
+  }
+
+  /** What the visitor will do next hour (null: look after themselves). */
+  choose(action: VisitorAction | null): void {
+    this.choice = action
+    this.publish()
+  }
+
+  /**
+   * Say something to a villager and wait for the answer: the model's words when
+   * Local AI can give them, otherwise a fixed reply.
+   */
+  async say(to: VillagerId, text: string): Promise<boolean> {
+    if (this.replying) return false
+    const world = this.world
+    if (!this.actAsOwner((w) => sayToVillager(w, to, text).ok)) return false
+    const said = world.log[world.log.length - 1]
+    const words = said?.type === 'visitor-said' ? said.text : ''
+    this.replying = to
+    this.publish()
+    const answer = (await this.minds?.reply(world, to, words)) ?? ruleReply(world, to, words)
+    // Another island may have been opened while the villager was thinking.
+    if (this.world !== world) return false
+    this.replying = null
+    this.actAsOwner((w) => answerVisitor(w, to, answer).ok)
+    this.publish()
+    return true
+  }
+
+  /** Whether the island should wait whenever the visitor has nothing to do. */
+  setHolding(holding: boolean): void {
+    this.holding = holding
+    this.publish()
+  }
+
   /** Open (or, with null, close) the inspector for a villager. */
   select(id: VillagerId | null): void {
     if (id === this.selected) return
@@ -284,6 +366,10 @@ export class SimulationController {
 
   // --- Internals -----------------------------------------------------------
 
+  private waitingForOwner(): boolean {
+    return this.holding && this.choice === null && isVisitorFree(this.world)
+  }
+
   private positions(): Record<VillagerId, Point> {
     const out = {} as Record<VillagerId, Point>
     for (const id of VILLAGER_IDS) out[id] = positionOf(this.world, id)
@@ -292,12 +378,15 @@ export class SimulationController {
 
   private runOneHour(): void {
     this.previous = this.positions()
+    this.previousVisitor = visitorPosition(this.world)
     const before = this.world.log.length
     // Answers that arrived since the last hour are applied now, before anyone decides.
     this.minds?.beforeHour(this.world)
     decideWhispersByRule(this.world, (id) => this.minds?.handlesWhisper(id, this.world) ?? false)
     const settled = this.world.log.slice(before)
-    const { decisions, entries } = runHourSync(this.world, this.brains)
+    const visitor = this.choice ?? undefined
+    this.choice = null
+    const { decisions, entries } = runHourSync(this.world, this.brains, { visitor })
     this.minds?.afterHour(this.world, entries)
     for (const id of VILLAGER_IDS) {
       const d = decisions[id]
@@ -324,6 +413,10 @@ export class SimulationController {
   private actAsOwner(act: (world: WorldState) => boolean): boolean {
     const before = this.world.log.length
     if (!act(this.world)) return false
+    // A villager who speaks up about the newcomer says it on the map too.
+    for (const e of this.world.log.slice(before))
+      if (e.type === 'visitor-answered')
+        this.thoughts[e.villager] = { text: e.text, atMs: this.elapsedMs, held: true }
     this.tellHappenings(this.world.log.slice(before))
     this.hoursPassed()
     return true
@@ -351,6 +444,9 @@ export class SimulationController {
       happenings: [...this.happenings],
       selected: this.selected,
       events: this.world.activeEvents.map((e) => e.kind),
+      choice: this.choice,
+      holding: this.holding,
+      replying: this.replying,
     }
     for (const listener of this.listeners) listener()
   }
