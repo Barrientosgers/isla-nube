@@ -188,7 +188,8 @@ Characters are original. Do not use any existing copyrighted characters.
 5. OllamaBrain for 3 villagers: conversations, daily plans, memory and nightly reflections,
    with fallback to RuleBrain
 6. Full cast on AI, whisper mode, events, budget controls, and logs viewer
-7. God mode: miracles, signs, prophecies, commandments, prayers, faith meters, obedience setting
+7. God mode: miracles, signs, prophecies, commandments, prayers, faith meters, obedience setting,
+   and the angel's reports
 8. Undercover villager mode with suspicion meter and reveal
 9. Secret language and Translator
 10. Replays, gallery, experiments, findings page, README with demo GIF
@@ -286,6 +287,16 @@ user has reviewed and approved the changes.
     lower how they feel about another villager, by an amount the engine limits. This is the
     first way grudges can appear.
   - Whisper text is untrusted input: length-limited, shown as plain text only.
+
+- The angel (decided in Phase 6, built in Phase 7): an owner-only watcher that reports when
+  asked, and never speaks to villagers or changes the island.
+  - A report covers the biggest news, anything unusual, and the best gossip, quoting real lines.
+  - Code picks the facts from the log (reusing the news scoring); the local model only words
+    them, because small models invent things.
+  - Same model as the villagers, one call per report. Left out of the public build.
+  - The report shows in the app with an "Email it to me" button that opens the owner's mail app,
+    so there is no password, token or outside service. The address is never committed. Sending
+    by itself could come later with the Node runner.
 
 ## Progress
 
