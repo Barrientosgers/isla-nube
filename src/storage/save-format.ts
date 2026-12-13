@@ -18,6 +18,8 @@ import {
   emptyMinds,
   FOCUS_KINDS,
   PLACE_IDS,
+  PRAYER_NEEDS,
+  PRAYER_STATES,
   RESOURCE_KINDS,
   VILLAGER_IDS,
   WORLD_VERSION,
@@ -242,7 +244,20 @@ function isFaith(value: unknown): boolean {
   return (
     VILLAGER_IDS.every((id) => isFiniteNumber(levels[id])) &&
     (value.lastActTick === null || isInt(value.lastActTick)) &&
-    Object.values(value.lastMiracle).every(isInt)
+    Object.values(value.lastMiracle).every(isInt) &&
+    Array.isArray(value.prayers) &&
+    value.prayers.every(isPrayer)
+  )
+}
+
+function isPrayer(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isInt(value.tick) &&
+    (VILLAGER_IDS as readonly unknown[]).includes(value.from) &&
+    (PRAYER_NEEDS as readonly unknown[]).includes(value.need) &&
+    (PRAYER_STATES as readonly unknown[]).includes(value.state) &&
+    typeof value.text === 'string'
   )
 }
 

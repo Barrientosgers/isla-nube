@@ -4,7 +4,17 @@ import { PLACES } from './places.ts'
 import { step } from './step.ts'
 import { CALM, runHours, setTime, testWorld } from './test-utils.ts'
 import { createWorld } from './world.ts'
-import { fadeFaith, performMiracle, REPEAT_DAYS, SILENCE_DAYS } from './miracles.ts'
+import {
+  fadeFaith,
+  offerPrayers,
+  performMiracle,
+  PRAYER_DAYS,
+  PRAYER_HOUR,
+  REPEAT_DAYS,
+  setPrayerWords,
+  SILENCE_DAYS,
+} from './miracles.ts'
+import { VILLAGER_IDS } from './cast.ts'
 
 describe('random events', () => {
   it('a storm lasts its days and then ends', () => {
@@ -149,5 +159,68 @@ describe('faith', () => {
     world.tick += 24
     fadeFaith(world)
     expect(world.faith.levels.mei).toBe(19)
+  })
+})
+
+describe('prayers', () => {
+  const believer = () => {
+    const world = createWorld(1)
+    performMiracle(world, 'lightning')
+    for (const id of VILLAGER_IDS) world.faith.levels[id] = 30
+    world.faith.levels.luma = 10
+    world.villagers.mei.needs.food = 20
+    return world
+  }
+
+  it('come from believers in need, never on an untouched island', () => {
+    const untouched = createWorld(1)
+    untouched.villagers.mei.needs.food = 20
+    offerPrayers(untouched)
+    expect(untouched.faith.prayers).toStrictEqual([])
+
+    const world = believer()
+    world.villagers.luma.needs.food = 20
+    offerPrayers(world)
+    offerPrayers(world)
+    expect(world.faith.prayers.map((p) => [p.from, p.need])).toStrictEqual([['mei', 'food']])
+    expect(world.log.at(-1)).toMatchObject({ type: 'prayed', owner: true })
+  })
+
+  it('are answered by the matching miracle, even when the bushes are full', () => {
+    const world = believer()
+    offerPrayers(world)
+    world.places['berry-fields'].stock.food = 80
+    expect(performMiracle(world, 'harvest').ok).toBe(true)
+    expect(world.faith.prayers[0]?.state).toBe('answered')
+    expect(world.faith.levels.mei).toBe(48)
+    expect(world.faith.levels.bruno).toBe(38)
+  })
+
+  it('lapse when left waiting, which costs faith', () => {
+    const world = believer()
+    offerPrayers(world)
+    world.villagers.mei.needs.food = 80
+    world.tick += PRAYER_DAYS * 24
+    offerPrayers(world)
+    expect(world.faith.prayers[0]?.state).toBe('unanswered')
+    expect(world.faith.levels.mei).toBe(26)
+  })
+
+  it('takes the villager\u2019s own words only while fresh', () => {
+    const world = believer()
+    offerPrayers(world)
+    expect(setPrayerWords(world, 'mei', '  Feed us,\nplease. ').ok).toBe(true)
+    expect(world.faith.prayers[0]?.text).toBe('Feed us, please.')
+    expect(setPrayerWords(world, 'mei', 7).ok).toBe(false)
+    world.tick += 48
+    expect(setPrayerWords(world, 'mei', 'late').ok).toBe(false)
+  })
+
+  it('are offered in the evening as the island runs', () => {
+    const world = believer()
+    setTime(world, 1, PRAYER_HOUR - 1)
+    world.villagers.mei.needs.food = 20
+    step(world, {}, CALM)
+    expect(world.faith.prayers.map((p) => p.from)).toContain('mei')
   })
 })

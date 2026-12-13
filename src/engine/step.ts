@@ -25,7 +25,7 @@ import {
 import { VILLAGER_IDS, type VillagerId } from './cast.ts'
 import { expireEvents, isEventActive, rollDailyEvent } from './events.ts'
 import { record, type LogEntry } from './log.ts'
-import { fadeFaith } from './miracles.ts'
+import { fadeFaith, offerPrayers, PRAYER_HOUR } from './miracles.ts'
 import { applyNeeds, checkCollapse, updateFire } from './needs.ts'
 import { PLACES, PLACE_IDS } from './places.ts'
 import { randInt } from './rng.ts'
@@ -89,6 +89,7 @@ export function step(
   world.tick += 1
   expireEvents(world)
   const next = clockAt(world.tick)
+  if (next.hour === PRAYER_HOUR) offerPrayers(world)
   if (next.hour === 0) startNewDay(world, next.day, next.season, options.randomEvents ?? true)
 
   return world.log.slice(firstNew)

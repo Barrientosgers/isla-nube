@@ -22,6 +22,8 @@ const list = (ids: VillagerId[]) => {
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
+const PRAYED_FOR = { food: 'food', rain: 'rain', calm: 'the storm to stop' }
+
 export function describe(entry: LogEntry): string | null {
   switch (entry.type) {
     case 'structure-started':
@@ -57,6 +59,12 @@ export function describe(entry: LogEntry): string | null {
         calm: 'A miracle: the storm stops all at once.',
         lightning: 'Lightning strikes out of nowhere, and wood burns.',
       }[entry.miracle]
+    case 'prayed':
+      return `${name(entry.villager)} prays for ${PRAYED_FOR[entry.need]}.`
+    case 'prayer-answered':
+      return `${name(entry.villager)}'s prayer for ${PRAYED_FOR[entry.need]} is answered.`
+    case 'prayer-unanswered':
+      return `${name(entry.villager)}'s prayer for ${PRAYED_FOR[entry.need]} went unanswered.`
     case 'whisper-decided': {
       // Only in the owner's build: the public site has no whispers.
       let text = `${name(entry.villager)} ${entry.believed ? 'believes' : 'doubts'} a whisper`

@@ -121,6 +121,16 @@ function lineFor(entry: LogEntry, id: VillagerId): string | null {
           return null
       }
     }
+    case 'prayed':
+    case 'prayer-answered':
+    case 'prayer-unanswered': {
+      if (entry.villager !== id) return null
+      const what = entry.need === 'calm' ? 'the storm to stop' : entry.need
+      if (entry.type === 'prayed') return `Prays for ${what}`
+      return entry.type === 'prayer-answered'
+        ? `The prayer for ${what} is answered`
+        : `The prayer for ${what} goes unanswered`
+    }
     case 'whispered':
       return entry.to === id ? `Hears a whisper: \u201c${entry.text}\u201d` : null
     case 'whisper-decided': {

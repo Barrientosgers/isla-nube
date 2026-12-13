@@ -24,6 +24,7 @@ import {
   type VillagerId,
   type WorldState,
   recallableMemories,
+  freshPrayer,
   namedIn,
   HOURS_PER_DAY,
   WHISPER_DROP,
@@ -206,13 +207,21 @@ export function planPrompt(
  */
 export function reflectionPrompt(world: WorldState, id: VillagerId, events: string[]): Prompt {
   const obs = observe(world, id)
+  const prayer = freshPrayer(world, id)
   const system =
     `${persona(obs)} ` +
-    'Reply with one JSON object and nothing else, with exactly one key: ' +
+    'Reply with one JSON object and nothing else, with exactly ' +
+    (prayer ? 'these keys: ' : 'one key: ') +
     '"reflection" (two short sentences in your own voice: what mattered today, and what you will remember about whom). ' +
+    (prayer
+      ? '"prayer" (one short sentence you pray to the unseen Creator, asking for what you need). '
+      : '') +
     `Write only about what happened today, in fresh words. ${NO_STATS}`
   const today = events.length > 0 ? events.slice(-12).join('\n') : 'Nothing much happened.'
-  const user = `${situation(world, obs, 'brief')}\nToday:\n${today}\nWrite your diary entry.`
+  const ask = prayer
+    ? `You prayed tonight for ${prayer.need === 'calm' ? 'the storm to stop' : prayer.need}. Write your diary entry and your prayer.`
+    : 'Write your diary entry.'
+  const user = `${situation(world, obs, 'brief')}\nToday:\n${today}\n${ask}`
   return { system, user }
 }
 

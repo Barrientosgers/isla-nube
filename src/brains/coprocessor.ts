@@ -23,6 +23,7 @@ import {
   CAST,
   VILLAGER_IDS,
   addReflection,
+  setPrayerWords,
   clockAt,
   activePlan,
   pendingWhisper,
@@ -632,6 +633,8 @@ export class Coprocessor {
         return recordSaid(world, job.villager, job.to, parseConversation(value).say)
       case 'reflect':
         if (today - job.day > 1) return { ok: false, reason: 'too late: the day is over' }
+        // The same answer carries the prayer's words, if they prayed tonight.
+        setPrayerWords(world, job.villager, value.prayer)
         return addReflection(world, job.villager, parseReflection(value), job.day)
     }
   }
