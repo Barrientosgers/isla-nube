@@ -8,13 +8,13 @@
 
 import {
   CAST,
-  EVENTS,
   VILLAGER_IDS,
   activeCommandment,
   clockAt,
   COMMANDMENTS,
   PROPHECIES,
   tickAtStartOfDay,
+  type EventKind,
   type LogEntry,
   type VillagerId,
   type WorldState,
@@ -36,6 +36,14 @@ export interface AngelReport {
 
 const name = (id: VillagerId) => CAST[id].name
 
+/** Said of an event that has not ended. */
+const ONGOING: Record<EventKind, string> = {
+  storm: 'A storm is raging.',
+  drought: 'There is a drought.',
+  'glowing-stones': 'Strange stones are glowing in the quarry.',
+  stranger: 'A stranger is about.',
+}
+
 /** Things that are off right now, or went wrong lately. Most pressing first. */
 function unusual(world: WorldState, recent: LogEntry[]): string[] {
   const lines: string[] = []
@@ -44,7 +52,7 @@ function unusual(world: WorldState, recent: LogEntry[]): string[] {
     if (v.collapsedHours > 0) lines.push(`${name(id)} has collapsed.`)
     else if (v.needs.food < 25) lines.push(`${name(id)} is very hungry.`)
   }
-  for (const e of world.activeEvents) lines.push(`${EVENTS[e.kind].name} is over the island.`)
+  for (const e of world.activeEvents) lines.push(ONGOING[e.kind])
   for (const id of VILLAGER_IDS)
     for (const other of VILLAGER_IDS)
       if ((world.relationships[id][other] ?? 0) < 0)

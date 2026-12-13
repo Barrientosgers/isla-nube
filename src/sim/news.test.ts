@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { createWorld, recordSaid, tickAtStartOfDay, type LogEntry } from '../engine/index.ts'
+import {
+  createWorld,
+  recordSaid,
+  tickAtStartOfDay,
+  triggerEvent,
+  type LogEntry,
+} from '../engine/index.ts'
 import { angelReport, reportMailLink, reportSections } from './angel.ts'
 import { byImportance, chronological, importance, newsItems } from './news.ts'
 
@@ -92,6 +98,12 @@ describe('the angel\u2019s report', () => {
     expect(report.unusual).toContain('Mei is very hungry.')
     expect(report.unusual).toContain('Coco has turned against Gizmo.')
     expect(report.gossip[0]).toBe('Tavi to Mei: "Bruno hides shells, you know."')
+  })
+
+  it('says plainly that an event is still going on', () => {
+    const world = createWorld(1)
+    triggerEvent(world, 'drought', 3)
+    expect(angelReport(world).unusual).toContain('There is a drought.')
   })
 
   it('makes a mail link that is safe and not too long', () => {
