@@ -249,8 +249,9 @@ export function pendingWhisper(world: WorldState, id: VillagerId): Whisper | nul
  * Apply what a villager decided about their oldest pending whisper. `raw` is
  * ideally { believe, tell?, about?, drop? }:
  *   - believe: whether they take it as true
- *   - tell:    someone to pass it on to (otherwise they keep it). A whisper that
- *              was already passed on stops there, so rumors cannot loop.
+ *   - tell:    someone to pass it on to (otherwise they keep it), never someone
+ *              the whisper names. A whisper that was already passed on stops
+ *              there, so rumors cannot loop.
  *   - about:   who it makes them like less, only if they believe it
  *   - drop:    by how much, at most MAX_WHISPER_DROP
  */
@@ -261,7 +262,11 @@ export function resolveWhisper(world: WorldState, id: VillagerId, raw: unknown):
     return { ok: false, reason: 'no decision to believe or not' }
   const believed = raw.believe
 
-  const tell = isVillagerId(raw.tell) && raw.tell !== id && whisper.from === null ? raw.tell : null
+  const canTell = whisper.from === null && isVillagerId(raw.tell) && raw.tell !== id
+  const tell =
+    canTell && !namedIn(whisper.text, id).includes(raw.tell as VillagerId)
+      ? (raw.tell as VillagerId)
+      : null
   const wanted = Number.isFinite(raw.drop) ? Math.round(raw.drop as number) : 0
   let drop = Math.min(MAX_WHISPER_DROP, Math.max(0, wanted))
   let about = believed && isVillagerId(raw.about) && raw.about !== id ? raw.about : null

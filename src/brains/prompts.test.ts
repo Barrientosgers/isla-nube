@@ -178,6 +178,16 @@ describe('whisper prompts', () => {
     expect(promptTokens(prompt)).toBeLessThan(PROMPT_BUDGET_TOKENS)
   })
 
+  it('states how trusting each villager is, and does not offer the one named', () => {
+    const world = setUp()
+    sendWhisper(world, 'luma', 'Bruno hides shells.')
+    const tavi = whisperPrompt(world, 'tavi', pendingWhisper(world, 'tavi')!)
+    const luma = whisperPrompt(world, 'luma', pendingWhisper(world, 'luma')!)
+    expect(tavi.system).toContain('usually trust')
+    expect(luma.system).toContain('skeptic: you do not believe')
+    expect(tavi.system).not.toMatch(/one of: [^)]*Bruno[^)]*, to repeat/)
+  })
+
   it('carries a decided whisper into later words and the diary, until it fades', () => {
     const world = setUp()
     resolveWhisper(world, 'tavi', { believe: true })

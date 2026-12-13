@@ -264,6 +264,14 @@ describe('whispers', () => {
     expect(pendingWhisper(world, 'mei')).toBeNull()
   })
 
+  it('is never passed to someone it is about', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'Bruno hides shells.')
+    resolveWhisper(world, 'tavi', { believe: true, tell: 'bruno' })
+    expect(pendingWhisper(world, 'bruno')).toBeNull()
+    expect(world.log.at(-1)).toMatchObject({ type: 'whisper-decided', told: null })
+  })
+
   it('refuses a decision when nothing is waiting or nothing was decided', () => {
     const world = createWorld(1)
     expect(resolveWhisper(world, 'mei', { believe: true }).ok).toBe(false)

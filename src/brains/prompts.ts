@@ -216,21 +216,31 @@ export function reflectionPrompt(world: WorldState, id: VillagerId, events: stri
   return { system, user }
 }
 
+/**
+ * How readily each villager believes. Measured with llama3.2:3b: without this the
+ * model believed 2 of 30 whispers, and with one line for everybody 29 of 30.
+ */
+const TRUSTING = 'You usually trust what you hear, unless it speaks badly of a friend of yours.'
+const TRUST: Partial<Record<VillagerId, string>> = {
+  luma: 'You are a skeptic: you do not believe what you cannot check yourself.',
+}
+
 /** What to make of a whisper. Reply shape: { believe, tell, about }. */
 export function whisperPrompt(world: WorldState, id: VillagerId, whisper: Whisper): Prompt {
   const obs = observe(world, id)
-  const names = VILLAGER_IDS.filter((o) => o !== id).map((o) => CAST[o].name)
+  const named = namedIn(whisper.text, id)
+  const names = VILLAGER_IDS.filter((o) => o !== id && !named.includes(o)).map((o) => CAST[o].name)
   const system =
     `${persona(obs)} ` +
     'Reply with one JSON object and nothing else, with exactly these keys: ' +
     '"believe" (true or false), ' +
     `"tell" (one of: ${names.join(', ')}, to repeat it to them, or null to keep it to yourself), ` +
     '"about" (the villager this makes you think worse of, or null). ' +
-    'Decide as yourself; you do not have to believe what you hear.'
+    (TRUST[id] ?? TRUSTING)
   const source = whisper.from
     ? `${CAST[whisper.from].name} told you in private`
     : 'A voice you cannot see whispered to you'
-  const feelings = namedIn(whisper.text, id)
+  const feelings = named
     .map((o) => `To you, ${CAST[o].name} is ${feelingWord(world.relationships[id][o] ?? 0)}.`)
     .join(' ')
   const user = `${situation(world, obs)}\n${source}: "${whisper.text}"\n${feelings}\nWhat do you do with it?`

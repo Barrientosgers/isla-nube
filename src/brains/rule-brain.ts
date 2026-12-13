@@ -392,15 +392,16 @@ const ACCUSING =
 export function ruleWhisperDecision(world: WorldState, id: VillagerId): Record<string, unknown> {
   const whisper = pendingWhisper(world, id)
   if (!whisper) return {}
-  const named = namedIn(whisper.text, id)[0] ?? null
+  const mentioned = namedIn(whisper.text, id)
+  const named = mentioned[0] ?? null
   const accusing = ACCUSING.test(whisper.text)
   const liking = (other: VillagerId) => world.relationships[id][other] ?? 0
   const believe = id !== 'luma' && !(accusing && named !== null && liking(named) >= FRIEND)
   const tell =
     id === 'coco'
-      ? VILLAGER_IDS.filter((o) => o !== id && o !== named && o !== whisper.from).toSorted(
-          (a, b) => liking(b) - liking(a),
-        )[0]
+      ? VILLAGER_IDS.filter(
+          (o) => o !== id && !mentioned.includes(o) && o !== whisper.from,
+        ).toSorted((a, b) => liking(b) - liking(a))[0]
       : null
   return { believe, tell, about: accusing ? named : null, drop: WHISPER_DROP }
 }
