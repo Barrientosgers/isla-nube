@@ -8,6 +8,18 @@ import {
   MAX_WHY,
   activePlan,
   addReflection,
+  compactLog,
+  diaryDay,
+  MAX_WHISPER,
+  MAX_WHISPER_DROP,
+  MAX_WHISPERS,
+  pendingWhisper,
+  recallableMemories,
+  resolveWhisper,
+  sendWhisper,
+  triggerEvent,
+  expireEvents,
+  WHISPER_TRACE_DAYS,
   cleanText,
   createWorld,
   emptyMinds,
@@ -116,7 +128,7 @@ describe('addReflection', () => {
       ok: true,
     })
     expect(world.minds.mei.memories).toStrictEqual([
-      { tick: world.tick, kind: 'reflection', text: 'Bruno shared his wood. I owe him.' },
+      { tick: world.tick, day: 1, kind: 'reflection', text: 'Bruno shared his wood. I owe him.' },
     ])
     expect(world.log.at(-1)).toMatchObject({ type: 'reflected', villager: 'mei' })
   })
@@ -195,5 +207,135 @@ describe('minds and the rest of the world', () => {
     const plain = createWorld(4)
     fastForward(plain, 48)
     expect(world.villagers).toStrictEqual(plain.villagers)
+  })
+})
+
+describe('whispers', () => {
+  it('waits for a decision and is marked as the owner\u2019s in the log', () => {
+    const world = createWorld(1)
+    expect(sendWhisper(world, 'tavi', '  Bruno\nhides shells.  ')).toStrictEqual({ ok: true })
+    expect(pendingWhisper(world, 'tavi')).toMatchObject({
+      text: 'Bruno hides shells.',
+      from: null,
+      stance: 'pending',
+    })
+    expect(world.log.at(-1)).toMatchObject({ type: 'whispered', to: 'tavi', owner: true })
+  })
+
+  it('refuses strangers and empty words, and cuts and caps the rest', () => {
+    const world = createWorld(1)
+    expect(sendWhisper(world, 'nobody', 'hi').ok).toBe(false)
+    expect(sendWhisper(world, 'tavi', '   ').ok).toBe(false)
+    for (let i = 0; i < MAX_WHISPERS + 3; i++) sendWhisper(world, 'tavi', 'z'.repeat(1000))
+    expect(world.minds.tavi.whispers).toHaveLength(MAX_WHISPERS)
+    expect(Array.from(world.minds.tavi.whispers[0]!.text)).toHaveLength(MAX_WHISPER)
+  })
+
+  it('lowers liking only when believed, and never by more than the limit', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'Bruno hides shells.')
+    resolveWhisper(world, 'tavi', { believe: false, about: 'bruno', drop: 10 })
+    expect(world.relationships.tavi.bruno).toBe(0)
+
+    sendWhisper(world, 'tavi', 'He really does.')
+    resolveWhisper(world, 'tavi', { believe: true, about: 'bruno', drop: 999 })
+    expect(world.relationships.tavi.bruno).toBe(-MAX_WHISPER_DROP)
+    expect(world.relationships.bruno.tavi).toBe(0)
+    expect(world.log.at(-1)).toMatchObject({ type: 'whisper-decided', owner: true })
+    expect(pendingWhisper(world, 'tavi')).toBeNull()
+  })
+
+  it('never lets a whisper raise liking or turn a villager on themselves', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'a')
+    resolveWhisper(world, 'tavi', { believe: true, about: 'bruno', drop: -50 })
+    sendWhisper(world, 'tavi', 'b')
+    resolveWhisper(world, 'tavi', { believe: true, about: 'tavi', drop: 10 })
+    expect(world.relationships.tavi.bruno).toBe(0)
+    expect(world.relationships.tavi.tavi).toBeUndefined()
+  })
+
+  it('can be passed on once, and no further', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'The summit hides treasure.')
+    resolveWhisper(world, 'tavi', { believe: true, tell: 'coco' })
+    expect(pendingWhisper(world, 'coco')).toMatchObject({ from: 'tavi' })
+    resolveWhisper(world, 'coco', { believe: true, tell: 'mei' })
+    expect(pendingWhisper(world, 'mei')).toBeNull()
+  })
+
+  it('refuses a decision when nothing is waiting or nothing was decided', () => {
+    const world = createWorld(1)
+    expect(resolveWhisper(world, 'mei', { believe: true }).ok).toBe(false)
+    sendWhisper(world, 'mei', 'x')
+    expect(resolveWhisper(world, 'mei', { believe: 'yes' }).ok).toBe(false)
+    expect(pendingWhisper(world, 'mei')).not.toBeNull()
+  })
+})
+
+describe('what a whisper leaves behind', () => {
+  it('marks what the villager says, plans and writes, until it fades', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'Bruno hides shells.')
+    setPlan(world, 'tavi', { focus: 'trade' })
+    recordSaid(world, 'tavi', 'mei', 'Have you counted your shells?')
+    addReflection(world, 'tavi', 'I will watch Bruno.')
+    expect(world.log.slice(-3).map((e) => e.owner)).toStrictEqual([true, true, true])
+
+    world.tick += WHISPER_TRACE_DAYS * 24
+    recordSaid(world, 'tavi', 'mei', 'Nice day.')
+    expect(world.log.at(-1)).not.toHaveProperty('owner')
+    expect(recallableMemories(world, 'tavi')).toStrictEqual([])
+    expect(world.minds.tavi.memories).toHaveLength(1)
+  })
+
+  it('marks the diary of a listener, but not their own words', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'Bruno hides shells.')
+    recordSaid(world, 'tavi', 'mei', 'Bruno hides shells!')
+    addReflection(world, 'mei', 'Tavi says odd things.')
+    expect(world.minds.mei.memories[0]?.owner).toBe(true)
+    recordSaid(world, 'mei', 'bruno', 'Hello.')
+    expect(world.log.at(-1)).not.toHaveProperty('owner')
+  })
+
+  it('stays in the log after compaction', () => {
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'x')
+    resolveWhisper(world, 'tavi', { believe: false })
+    world.tick += 30 * 24
+    const types = compactLog(world).map((e) => e.type)
+    expect(types).toContain('whispered')
+    expect(types).toContain('whisper-decided')
+  })
+})
+
+describe('storyteller events', () => {
+  it('marks the start and the end as the owner\u2019s', () => {
+    const world = createWorld(1)
+    triggerEvent(world, 'storm', 1, true)
+    expect(world.log.at(-1)).toMatchObject({ type: 'event-started', owner: true })
+    world.tick += 24
+    expireEvents(world)
+    expect(world.log.at(-1)).toMatchObject({ type: 'event-ended', owner: true })
+  })
+
+  it('leaves events that happen by chance unmarked', () => {
+    const world = createWorld(1)
+    triggerEvent(world, 'storm', 1)
+    expect(world.log.at(-1)).not.toHaveProperty('owner')
+    expect(world.activeEvents[0]).not.toHaveProperty('owner')
+  })
+})
+
+describe('diary days', () => {
+  it('counts a diary written after midnight as the day before', () => {
+    expect(diaryDay(22)).toBe(1)
+    expect(diaryDay(24 + 3)).toBe(1)
+    expect(diaryDay(24 + 22)).toBe(2)
+    const world = createWorld(1)
+    world.tick = 24 + 3
+    addReflection(world, 'mei', 'Late writing.')
+    expect(world.minds.mei.memories[0]?.day).toBe(1)
   })
 })

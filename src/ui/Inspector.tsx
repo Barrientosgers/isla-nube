@@ -117,15 +117,12 @@ export function Inspector({ controller, snapshot }: Props) {
             <>
               <h4>Diary</h4>
               <ol className="diary">
-                {view.diary.map((entry) => {
-                  const c = clockAt(entry.tick)
-                  return (
-                    <li key={entry.tick}>
-                      <span className="when">Night of day {c.day}</span>
-                      {entry.text}
-                    </li>
-                  )
-                })}
+                {view.diary.map((entry) => (
+                  <li key={entry.tick}>
+                    <span className="when">Night of day {entry.day}</span>
+                    {entry.text}
+                  </li>
+                ))}
               </ol>
             </>
           )}

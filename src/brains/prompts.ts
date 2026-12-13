@@ -23,6 +23,7 @@ import {
   type PlaceId,
   type VillagerId,
   type WorldState,
+  recallableMemories,
 } from '../engine/index.ts'
 import { observe, type Observation } from './brain.ts'
 
@@ -76,7 +77,7 @@ function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief'
   )
   if (obs.events.length > 0) lines.push(`Happening on the island: ${obs.events.join(', ')}.`)
 
-  const memories = world.minds[self.id].memories.slice(-RECENT_MEMORIES)
+  const memories = recallableMemories(world, self.id).slice(-RECENT_MEMORIES)
   if (memories.length > 0) lines.push(`From your diary: ${memories.map((m) => m.text).join(' | ')}`)
   return lines.join('\n')
 }

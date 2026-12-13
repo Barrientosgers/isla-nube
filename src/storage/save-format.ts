@@ -13,6 +13,7 @@
 
 import {
   compactLog,
+  diaryDay,
   emptyMinds,
   FOCUS_KINDS,
   PLACE_IDS,
@@ -23,7 +24,7 @@ import {
 } from '../engine/index.ts'
 
 export const SAVE_FORMAT = 'isla-nube-save'
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 
 export interface SaveSettings {
   /** Simulation speed when the island was saved (1 = one island hour per second). */
@@ -62,6 +63,29 @@ const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<strin
     version: 2,
     world: isRecord(save.world) ? { ...save.world, version: 2, minds: emptyMinds() } : save.world,
   }),
+  // Version 3 added whispers, and the day each diary entry is about.
+  2: (save) => ({
+    ...save,
+    version: 3,
+    world: isRecord(save.world)
+      ? { ...save.world, version: 3, minds: withWhispers(save.world.minds) }
+      : save.world,
+  }),
+}
+
+/** Version 2 minds as version 3 ones. Anything damaged is left for the check to refuse. */
+function withWhispers(minds: unknown): unknown {
+  if (!isRecord(minds)) return minds
+  const upgraded = Object.entries(minds).map(([id, mind]) => {
+    if (!isRecord(mind)) return [id, mind]
+    const memories = Array.isArray(mind.memories)
+      ? mind.memories.map((m: unknown) =>
+          isRecord(m) && isInt(m.tick) ? { ...m, day: diaryDay(m.tick) } : m,
+        )
+      : mind.memories
+    return [id, { ...mind, memories, whispers: [] }]
+  })
+  return Object.fromEntries(upgraded)
 }
 
 export function parseSave(input: unknown): ParseResult {
@@ -146,6 +170,7 @@ function worldProblem(world: unknown): string | null {
     const mind = world.minds[id]
     if (!isRecord(mind) || !isPlan(mind.plan)) return `mind of ${id}`
     if (!Array.isArray(mind.memories) || !mind.memories.every(isMemory)) return `diary of ${id}`
+    if (!Array.isArray(mind.whispers) || !mind.whispers.every(isWhisper)) return `whispers to ${id}`
   }
 
   if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
@@ -217,7 +242,18 @@ function isMemory(value: unknown): boolean {
   return (
     isRecord(value) &&
     isInt(value.tick) &&
+    isInt(value.day) &&
     value.kind === 'reflection' &&
     typeof value.text === 'string'
+  )
+}
+
+function isWhisper(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isInt(value.tick) &&
+    typeof value.text === 'string' &&
+    (value.from === null || (VILLAGER_IDS as readonly unknown[]).includes(value.from)) &&
+    ['pending', 'believed', 'doubted'].includes(value.stance as string)
   )
 }

@@ -19,7 +19,7 @@ import { randInt, seedRng, type RngState } from './rng.ts'
 import { START_HOUR } from './time.ts'
 
 /** Bump when the shape of WorldState changes, so old saves can be migrated. */
-export const WORLD_VERSION = 2
+export const WORLD_VERSION = 3
 
 /** All needs run from 0 (desperate) to 100 (fully satisfied). */
 export interface Needs {
@@ -92,6 +92,8 @@ export interface ActiveEvent {
   kind: EventKind
   startedTick: number
   endsTick: number
+  /** Set when the owner started it, not chance. */
+  owner?: true
 }
 
 export interface PlaceState {

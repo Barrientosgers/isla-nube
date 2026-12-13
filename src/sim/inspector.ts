@@ -45,6 +45,8 @@ export interface Feeling {
 
 export interface DiaryLine {
   tick: number
+  /** The island day it is about. */
+  day: number
   text: string
 }
 
@@ -239,7 +241,9 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     thought,
     recent: recentLines(world.log, id),
     plan: planSentence(world, id),
-    diary: world.minds[id].memories.map((m) => ({ tick: m.tick, text: m.text })).toReversed(),
+    diary: world.minds[id].memories
+      .map((m) => ({ tick: m.tick, day: m.day, text: m.text }))
+      .toReversed(),
     feelings,
   }
 }

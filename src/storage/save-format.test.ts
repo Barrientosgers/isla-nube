@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { fastForward } from '../brains/runner.ts'
-import { addReflection, createWorld, emptyMinds, setPlan } from '../engine/index.ts'
+import {
+  addReflection,
+  createWorld,
+  emptyMinds,
+  sendWhisper,
+  setPlan,
+  WORLD_VERSION,
+} from '../engine/index.ts'
 import { SAVE_FORMAT, SAVE_VERSION, createSave, parseSave } from './save-format.ts'
 
 function sampleSave() {
@@ -98,7 +105,7 @@ describe('save version 2: minds', () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.save.version).toBe(SAVE_VERSION)
-    expect(result.save.world.version).toBe(2)
+    expect(result.save.world.version).toBe(WORLD_VERSION)
     expect(result.save.world.minds).toStrictEqual(emptyMinds())
   })
 
@@ -135,5 +142,47 @@ describe('save version 2: minds', () => {
     const broken = copy(save) as unknown as { world: Record<string, unknown> }
     delete broken.world.minds
     expect(parseSave(broken)).toStrictEqual({ ok: false, reason: 'bad world: minds' })
+  })
+})
+
+describe('save version 3: whispers and diary days', () => {
+  /** A version 2 save: minds without whispers, diary entries without a day. */
+  function version2Save() {
+    const world = createWorld(5)
+    world.tick = 25 // 01:00 on day 2
+    addReflection(world, 'mei', 'A quiet first day.')
+    const old = copy(createSave(world, { speed: 1 }, 1)) as unknown as {
+      version: number
+      world: { version: number; minds: Record<string, Record<string, unknown>> }
+    }
+    old.version = 2
+    old.world.version = 2
+    for (const mind of Object.values(old.world.minds)) delete mind.whispers
+    for (const m of old.world.minds.mei!.memories as Record<string, unknown>[]) delete m.day
+    return { world, old }
+  }
+
+  it('upgrades a version 2 save, working out which day each diary entry is about', () => {
+    const { world, old } = version2Save()
+    const result = parseSave(old)
+    expect(result.ok && result.save.world).toStrictEqual(world)
+    expect(result.ok && result.save.world.minds.mei.memories[0]?.day).toBe(1)
+  })
+
+  it('keeps whispers through save and load', () => {
+    const world = createWorld(5)
+    sendWhisper(world, 'tavi', 'Bruno hides shells.')
+    const result = parseSave(copy(createSave(world, { speed: 1 }, 1)))
+    expect(result.ok && result.save.world.minds.tavi.whispers).toStrictEqual(
+      world.minds.tavi.whispers,
+    )
+  })
+
+  it('refuses a damaged whisper and names the villager', () => {
+    const world = createWorld(5)
+    sendWhisper(world, 'tavi', 'Bruno hides shells.')
+    const bad = copy(createSave(world, { speed: 1 }, 1))
+    bad.world.minds.tavi.whispers[0]!.stance = 'unsure' as never
+    expect(parseSave(bad)).toStrictEqual({ ok: false, reason: 'bad world: whispers to tavi' })
   })
 })

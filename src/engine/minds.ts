@@ -1,10 +1,12 @@
 /**
  * Minds: what an AI villager adds to the world, and how it gets in.
  *
- * A villager's mind is two small things kept in the world state (plain JSON, so
+ * A villager's mind is three small things kept in the world state (plain JSON, so
  * saves, catch-up and replays just work):
  *   - plan:     today's focus, chosen in the morning from a fixed menu
  *   - memories: a diary of nightly reflections, newest last, capped
+ *   - whispers: secret messages from the island's owner, or passed on by a
+ *               villager who heard one
  * Spoken lines go in the log as `said` entries.
  *
  * Everything here arrives from a brain, and a brain (especially a language
@@ -17,8 +19,8 @@
 
 import { VILLAGER_IDS, type VillagerId } from './cast.ts'
 import { record } from './log.ts'
-import { clockAt } from './time.ts'
-import type { WorldState } from './world.ts'
+import { clockAt, HOURS_PER_DAY } from './time.ts'
+import { adjustRelationship, type WorldState } from './world.ts'
 
 /** The menu of morning focuses a villager can pick from. */
 export const FOCUS_KINDS = [
@@ -47,14 +49,30 @@ export interface Plan {
 
 export interface Memory {
   tick: number
+  /** The island day it is about (often written after midnight). */
+  day: number
   kind: 'reflection'
   text: string
+  /** Written while a whisper was still on their mind. */
+  owner?: true
+}
+
+export type Stance = 'pending' | 'believed' | 'doubted'
+
+export interface Whisper {
+  tick: number
+  text: string
+  /** The villager who passed it on, or null if it came from the owner. */
+  from: VillagerId | null
+  stance: Stance
 }
 
 export interface MindState {
   plan: Plan | null
   /** The diary, oldest first. Only the newest MAX_MEMORIES are kept. */
   memories: Memory[]
+  /** Oldest first. Only the newest MAX_WHISPERS are kept. */
+  whispers: Whisper[]
 }
 
 export type Minds = Record<VillagerId, MindState>
@@ -65,12 +83,20 @@ export const MAX_MEMORIES = 12
 export const MAX_WHY = 120
 export const MAX_SAID = 160
 export const MAX_REFLECTION = 240
+export const MAX_WHISPERS = 5
+export const MAX_WHISPER = 160
+/** The most one believed whisper can lower how much someone is liked. */
+export const MAX_WHISPER_DROP = 15
+/** How long a whisper stays on a villager's mind, marking what they say and write. */
+export const WHISPER_TRACE_DAYS = 3
+/** A diary written before this hour is about the day before. */
+const EVENING_HOUR = 21
 
 export type MindResult = { ok: true } | { ok: false; reason: string }
 
 export function emptyMinds(): Minds {
   const minds = {} as Minds
-  for (const id of VILLAGER_IDS) minds[id] = { plan: null, memories: [] }
+  for (const id of VILLAGER_IDS) minds[id] = { plan: null, memories: [], whispers: [] }
   return minds
 }
 
@@ -115,7 +141,8 @@ export function setPlan(world: WorldState, id: VillagerId, raw: unknown): MindRe
   const why = cleanText(raw.why, MAX_WHY) ?? ''
 
   world.minds[id].plan = { day: clockAt(world.tick).day, focus: raw.focus, target, why }
-  record(world, { type: 'planned', villager: id, focus: raw.focus, target, why })
+  const marked = underWhisper(world, id)
+  record(world, { type: 'planned', villager: id, focus: raw.focus, target, why }, marked)
   return { ok: true }
 }
 
@@ -125,15 +152,56 @@ export function activePlan(world: WorldState, id: VillagerId): Plan | null {
   return plan && plan.day === clockAt(world.tick).day ? plan : null
 }
 
+/** Whether a whisper is still recent enough to be shaping what `id` says. */
+export function underWhisper(world: WorldState, id: VillagerId): boolean {
+  const since = world.tick - WHISPER_TRACE_DAYS * HOURS_PER_DAY
+  return world.minds[id].whispers.some((w) => w.tick > since)
+}
+
+/** Whether `id` was recently told something by a villager who has a whisper on their mind. */
+function heardFromWhispered(world: WorldState, id: VillagerId): boolean {
+  const since = world.tick - HOURS_PER_DAY
+  for (let i = world.log.length - 1; i >= 0; i--) {
+    const entry = world.log[i]!
+    if (entry.tick < since) return false
+    if (entry.type === 'said' && entry.to === id && underWhisper(world, entry.from)) return true
+  }
+  return false
+}
+
+/**
+ * The diary entries `id` may still think with. Entries written under a whisper
+ * stop counting once the whisper has faded, so that nothing said after that can
+ * come from it without being marked.
+ */
+export function recallableMemories(world: WorldState, id: VillagerId): Memory[] {
+  const { memories } = world.minds[id]
+  return underWhisper(world, id) ? memories : memories.filter((m) => !m.owner)
+}
+
+/** The island day a diary written at `tick` is about. */
+export function diaryDay(tick: number): number {
+  const { day, hour } = clockAt(tick)
+  return hour >= EVENING_HOUR ? day : Math.max(1, day - 1)
+}
+
 /** Add a nightly reflection to the diary, dropping the oldest beyond MAX_MEMORIES. */
-export function addReflection(world: WorldState, id: VillagerId, raw: unknown): MindResult {
+export function addReflection(
+  world: WorldState,
+  id: VillagerId,
+  raw: unknown,
+  day = diaryDay(world.tick),
+): MindResult {
   const text = cleanText(raw, MAX_REFLECTION)
   if (!text) return { ok: false, reason: 'reflection is empty' }
 
+  const marked = underWhisper(world, id) || heardFromWhispered(world, id)
+  const memory: Memory = { tick: world.tick, day, kind: 'reflection', text }
+  if (marked) memory.owner = true
   const { memories } = world.minds[id]
-  memories.push({ tick: world.tick, kind: 'reflection', text })
+  memories.push(memory)
   if (memories.length > MAX_MEMORIES) memories.splice(0, memories.length - MAX_MEMORIES)
-  record(world, { type: 'reflected', villager: id, text })
+  record(world, { type: 'reflected', villager: id, text }, marked)
   return { ok: true }
 }
 
@@ -149,6 +217,60 @@ export function recordSaid(
   const text = cleanText(raw, MAX_SAID)
   if (!text) return { ok: false, reason: 'nothing was said' }
 
-  record(world, { type: 'said', from, to, text })
+  record(world, { type: 'said', from, to, text }, underWhisper(world, from))
+  return { ok: true }
+}
+
+function addWhisper(world: WorldState, id: VillagerId, text: string, from: VillagerId | null) {
+  const { whispers } = world.minds[id]
+  whispers.push({ tick: world.tick, text, from, stance: 'pending' })
+  if (whispers.length > MAX_WHISPERS) whispers.splice(0, whispers.length - MAX_WHISPERS)
+}
+
+/** The owner whispers to a villager, who has yet to decide what to make of it. */
+export function sendWhisper(world: WorldState, to: unknown, raw: unknown): MindResult {
+  if (!isVillagerId(to)) return { ok: false, reason: 'no such villager' }
+  const text = cleanText(raw, MAX_WHISPER)
+  if (!text) return { ok: false, reason: 'nothing was whispered' }
+
+  addWhisper(world, to, text, null)
+  record(world, { type: 'whispered', to, text }, true)
+  return { ok: true }
+}
+
+/** The oldest whisper `id` has not made up their mind about, or null. */
+export function pendingWhisper(world: WorldState, id: VillagerId): Whisper | null {
+  return world.minds[id].whispers.find((w) => w.stance === 'pending') ?? null
+}
+
+/**
+ * Apply what a villager decided about their oldest pending whisper. `raw` is
+ * ideally { believe, tell?, about?, drop? }:
+ *   - believe: whether they take it as true
+ *   - tell:    someone to pass it on to (otherwise they keep it). A whisper that
+ *              was already passed on stops there, so rumors cannot loop.
+ *   - about:   who it makes them like less, only if they believe it
+ *   - drop:    by how much, at most MAX_WHISPER_DROP
+ */
+export function resolveWhisper(world: WorldState, id: VillagerId, raw: unknown): MindResult {
+  const whisper = pendingWhisper(world, id)
+  if (!whisper) return { ok: false, reason: 'no whisper is waiting' }
+  if (!isRecord(raw) || typeof raw.believe !== 'boolean')
+    return { ok: false, reason: 'no decision to believe or not' }
+  const believed = raw.believe
+
+  const tell = isVillagerId(raw.tell) && raw.tell !== id && whisper.from === null ? raw.tell : null
+  const wanted = Number.isFinite(raw.drop) ? Math.round(raw.drop as number) : 0
+  let drop = Math.min(MAX_WHISPER_DROP, Math.max(0, wanted))
+  let about = believed && isVillagerId(raw.about) && raw.about !== id ? raw.about : null
+  if (about === null || drop === 0) {
+    about = null
+    drop = 0
+  }
+
+  whisper.stance = believed ? 'believed' : 'doubted'
+  if (about) adjustRelationship(world, id, about, -drop)
+  if (tell) addWhisper(world, tell, whisper.text, id)
+  record(world, { type: 'whisper-decided', villager: id, believed, told: tell, about, drop }, true)
   return { ok: true }
 }

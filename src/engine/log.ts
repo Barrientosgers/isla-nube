@@ -60,12 +60,30 @@ export type LogEvent =
   | { type: 'planned'; villager: VillagerId; focus: Focus; target: VillagerId | null; why: string }
   | { type: 'said'; from: VillagerId; to: VillagerId; text: string }
   | { type: 'reflected'; villager: VillagerId; text: string }
+  | { type: 'whispered'; to: VillagerId; text: string }
+  | {
+      type: 'whisper-decided'
+      villager: VillagerId
+      believed: boolean
+      /** Who they passed it on to, or null if they kept it to themselves. */
+      told: VillagerId | null
+      /** Who they now like less, and by how much (null and 0 if nobody). */
+      about: VillagerId | null
+      drop: number
+    }
 
-export type LogEntry = { tick: number } & LogEvent
+/**
+ * `owner` marks what exists only because the island's owner did something (a
+ * whisper, a triggered event, words that followed a whisper), so that a public
+ * replay can leave it out.
+ */
+export type LogEntry = { tick: number; owner?: true } & LogEvent
 
 export type LogType = LogEntry['type']
 
 /** Append an entry stamped with the current tick. */
-export function record(world: WorldState, event: LogEvent): void {
-  world.log.push({ tick: world.tick, ...event })
+export function record(world: WorldState, event: LogEvent, byOwner = false): void {
+  const entry: LogEntry = { tick: world.tick, ...event }
+  if (byOwner) entry.owner = true
+  world.log.push(entry)
 }

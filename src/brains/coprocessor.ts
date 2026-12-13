@@ -518,7 +518,7 @@ export class Coprocessor {
         return recordSaid(world, job.villager, job.to, parseConversation(value).say)
       case 'reflect':
         if (today - job.day > 1) return { ok: false, reason: 'too late: the day is over' }
-        return addReflection(world, job.villager, parseReflection(value))
+        return addReflection(world, job.villager, parseReflection(value), job.day)
     }
   }
 }
