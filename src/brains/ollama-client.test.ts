@@ -132,3 +132,39 @@ describe('OllamaClient.chatJson', () => {
     expect(r).toEqual({ ok: false, reason: 'Ollama took too long to answer', attempts: 1 })
   })
 })
+
+describe('OllamaClient.warmUp and unload', () => {
+  it('warmUp asks Ollama to load the model and keep it for a while', async () => {
+    const { fetchLike, calls } = fakeServer([json({ done: true })])
+    const ok = await new OllamaClient(fetchLike).warmUp()
+    expect(ok).toBe(true)
+    expect(calls[0].url).toBe('http://127.0.0.1:11434/api/generate')
+    // Same context size as the real questions, or Ollama reloads the model on the first one.
+    expect(calls[0].body).toStrictEqual({
+      model: 'llama3.2:3b',
+      keep_alive: '10m',
+      options: { num_ctx: 2048 },
+    })
+  })
+
+  it('warmUp reports failure without throwing', async () => {
+    const down: FetchLike = () => Promise.reject(new TypeError('Failed to fetch'))
+    expect(await new OllamaClient(down).warmUp()).toBe(false)
+    const { fetchLike } = fakeServer([json({}, 500)])
+    expect(await new OllamaClient(fetchLike).warmUp()).toBe(false)
+  })
+
+  it('unload sets keep_alive to 0 and never throws', async () => {
+    const { fetchLike, calls } = fakeServer([json({ done: true })])
+    await new OllamaClient(fetchLike).unload()
+    expect(calls[0].body).toStrictEqual({ model: 'llama3.2:3b', keep_alive: 0 })
+    const down: FetchLike = () => Promise.reject(new TypeError('Failed to fetch'))
+    await expect(new OllamaClient(down).unload()).resolves.toBeUndefined()
+  })
+
+  it('every chat keeps the model loaded for a while', async () => {
+    const { fetchLike, calls } = fakeServer([chat('{"a":1}')])
+    await new OllamaClient(fetchLike).chatJson('s', 'u')
+    expect(calls[0].body).toMatchObject({ keep_alive: '10m' })
+  })
+})

@@ -15,7 +15,14 @@ const LOG_LINES = 8
  * villagers; everyone else keeps using rules. This component is only shown in
  * the local dev build, so the public site can never reach Ollama.
  */
-export function Minds({ controller }: { controller: SimulationController }) {
+/**
+ * One model call takes about 2.3 s (measured), so at 1x the model has room for roughly 10
+ * calls per island day, and at 2x only about 5. A day needs at least 6 (3 plans and 3
+ * diaries), so above 1x answers arrive late and the engine refuses them.
+ */
+const MAX_USEFUL_SPEED = 1
+
+export function Minds({ controller, speed }: { controller: SimulationController; speed: number }) {
   const [co, setCo] = useState<Coprocessor | null>(null)
   const [checking, setChecking] = useState(false)
   // The coprocessor changes between island hours (a call finishes, a retry
@@ -70,6 +77,12 @@ export function Minds({ controller }: { controller: SimulationController }) {
           <p className={`minds-status ${status.state}`} role="status">
             {status.message}
           </p>
+          {status.state === 'ready' && speed > MAX_USEFUL_SPEED && (
+            <p className="minds-hint" role="note">
+              At {speed}× the model cannot keep up, so plans arrive too late to use. Local AI works
+              best at 1×.
+            </p>
+          )}
           <p className="muted">
             Thinking with the model: {thinkers}. Calls today {status.callsToday} of {status.cap}
             {status.queued > 0 && ` · ${status.queued} waiting`}

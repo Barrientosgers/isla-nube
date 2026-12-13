@@ -121,7 +121,7 @@ function Island({ started }: { started: StartUp }) {
             </button>
           </p>
         )}
-        {import.meta.env.DEV && <Minds controller={controller} />}
+        {import.meta.env.DEV && <Minds controller={controller} speed={snapshot.speed} />}
         <Tabs tabs={TABS} active={tab} onChange={setTab} label="Island dashboards">
           {tab === 'villagers' && <Inspector controller={controller} snapshot={snapshot} />}
           {tab === 'happenings' && <Ticker snapshot={snapshot} />}

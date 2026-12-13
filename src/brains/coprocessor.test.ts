@@ -12,6 +12,7 @@ import type { ChatResult, Health } from './ollama-client.ts'
 
 /** A fake model server: answers by looking at the system prompt's JSON keys. */
 function fakeClient(opts: { health?: Health; fail?: boolean; plan?: unknown } = {}) {
+  const events: string[] = []
   let concurrent = 0
   let maxConcurrent = 0
   let calls = 0
@@ -19,6 +20,14 @@ function fakeClient(opts: { health?: Health; fail?: boolean; plan?: unknown } = 
   let fail = opts.fail ?? false
   const client: ChatClient = {
     health: () => Promise.resolve(health),
+    warmUp: () => {
+      events.push('warmUp')
+      return Promise.resolve(true)
+    },
+    unload: () => {
+      events.push('unload')
+      return Promise.resolve()
+    },
     chatJson: async (system): Promise<ChatResult> => {
       calls++
       concurrent++
@@ -45,6 +54,7 @@ function fakeClient(opts: { health?: Health; fail?: boolean; plan?: unknown } = 
   }
   return {
     client,
+    events,
     stats: () => ({ calls, maxConcurrent }),
     setFail: (v: boolean) => (fail = v),
     setHealth: (h: Health) => (health = h),
@@ -258,7 +268,8 @@ describe('the daily cap', () => {
     await co.idle()
     const started = co.calls.filter((c) => !c.note.startsWith('dropped'))
     expect(started.map((c) => c.kind)).toEqual(['plan', 'plan', 'plan', 'talk'])
-    expect(co.calls.filter((c) => c.note === 'dropped: too many waiting')).toHaveLength(3)
+    // Mei's second chat in the same hour is rationed away, so only two talks reach the queue.
+    expect(co.calls.filter((c) => c.note === 'dropped: too many waiting')).toHaveLength(2)
   })
 })
 
@@ -316,6 +327,136 @@ describe('failures and fallback', () => {
     at(world, 2, 9)
     co.beforeHour(world)
     expect(activePlan(world, 'mei')).toBeNull()
+    expect(co.status().state).toBe('off')
+  })
+})
+
+describe('plans for tomorrow', () => {
+  it('asks for tomorrow in the evening and puts the plan in place when the day begins', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    at(world, 2, 9)
+    co.beforeHour(world)
+    expect(f.stats().calls).toBe(3)
+
+    at(world, 2, 16)
+    co.beforeHour(world)
+    await co.idle()
+    expect(f.stats().calls).toBe(6)
+    // The answers are in, but today's plan is untouched until tomorrow begins.
+    at(world, 2, 22)
+    co.beforeHour(world)
+    expect(co.calls.filter((c) => c.kind === 'plan' && c.applied === null)).toHaveLength(3)
+
+    at(world, 3, 0)
+    co.beforeHour(world)
+    expect(co.calls.filter((c) => c.kind === 'plan').every((c) => c.applied === true)).toBe(true)
+    expect(activePlan(world, 'mei')?.day).toBe(3)
+
+    // The new morning needs no second round of plans (the extra calls are bedtime diaries).
+    at(world, 3, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(co.calls.filter((c) => c.kind === 'plan')).toHaveLength(6)
+    expect(f.stats().calls).toBe(9)
+  })
+
+  it('asks for today first when the AI is switched on late, and tomorrow an hour later', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 17)
+    co.beforeHour(world)
+    await co.idle()
+    expect(f.stats().calls).toBe(3)
+    expect(co.calls.every((c) => c.kind === 'plan')).toBe(true)
+    at(world, 2, 18)
+    co.beforeHour(world)
+    await co.idle()
+    expect(f.stats().calls).toBe(6)
+  })
+
+  it('refuses a plan for tomorrow that arrives after tomorrow is over', async () => {
+    const world = createWorld(1)
+    const co = await readyCo(fakeClient().client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    at(world, 2, 16)
+    co.beforeHour(world)
+    await co.idle()
+    at(world, 4, 0)
+    co.beforeHour(world)
+    const tomorrow = co.calls.filter((c) => c.kind === 'plan').slice(3)
+    expect(tomorrow.every((c) => c.applied === false && c.note.includes('day changed'))).toBe(true)
+  })
+})
+
+describe('rationing talk', () => {
+  it('asks for one spoken line per speaker per three hours', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 12)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick)])
+    at(world, 2, 13)
+    co.afterHour(world, [talk('mei', 'bruno', world.tick)])
+    at(world, 2, 14)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick)])
+    await co.idle()
+    expect(f.stats().calls).toBe(1)
+    at(world, 2, 15)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick)])
+    await co.idle()
+    expect(f.stats().calls).toBe(2)
+  })
+
+  it('rations each speaker separately', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 12)
+    co.afterHour(world, [talk('mei', 'tavi', 1), talk('coco', 'mei', 1), talk('tavi', 'coco', 1)])
+    await co.idle()
+    expect(f.stats().calls).toBe(3)
+  })
+})
+
+describe('warming the model', () => {
+  it('loads the model before saying it is ready', async () => {
+    const f = fakeClient()
+    const co = new Coprocessor(f.client)
+    const starting = co.start()
+    expect(co.status().state).toBe('checking')
+    await starting
+    expect(f.events).toStrictEqual(['warmUp'])
+    expect(co.status().state).toBe('ready')
+  })
+
+  it('does not load a model that is not there', async () => {
+    const f = fakeClient({ health: { ok: true, models: [], hasModel: false } })
+    await new Coprocessor(f.client).start()
+    expect(f.events).toStrictEqual([])
+  })
+
+  it('frees the model when switched off', async () => {
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    co.stop()
+    expect(f.events).toStrictEqual(['warmUp', 'unload'])
+  })
+
+  it('works with a client that has no warm-up or unload', async () => {
+    const co = new Coprocessor({
+      health: () => Promise.resolve({ ok: true, models: ['llama3.2:3b'], hasModel: true }),
+      chatJson: () => Promise.resolve({ ok: true, value: {}, attempts: 1 }),
+    })
+    await co.start()
+    co.stop()
     expect(co.status().state).toBe('off')
   })
 })

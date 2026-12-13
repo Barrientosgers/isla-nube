@@ -53,6 +53,42 @@ describe('prompt builders', () => {
     expect(conversationPrompt(world, 'mei', 'bruno').user).toContain('Bruno shared wood with me.')
   })
 
+  it('plan: asks about today or tomorrow', () => {
+    const world = createWorld(5)
+    expect(planPrompt(world, 'mei').user).toContain('focus for today')
+    const tomorrow = planPrompt(world, 'mei', 'tomorrow')
+    expect(tomorrow.user).toContain('focus for tomorrow')
+    expect(tomorrow.system).toContain('this is your focus tomorrow')
+  })
+
+  it('plan: describes how each neighbour feels and who looks hungry, to ground the target', () => {
+    const world = createWorld(5)
+    world.relationships.mei.tavi = 70
+    world.villagers.bruno.needs.food = 10
+    const { user } = planPrompt(world, 'mei')
+    expect(user).toContain('Tavi (a close friend')
+    expect(user).toContain('Bruno (')
+    expect(user).toMatch(/Bruno \([^)]*looks hungry\)/)
+    expect(user).not.toMatch(/Tavi \([^)]*looks hungry\)/)
+  })
+
+  it('reflection: leaves out stats and last nights diary, which the model copied and quoted', () => {
+    const world = createWorld(5)
+    addReflection(world, 'coco', 'Yesterday I remember the Berry Fields fondly.')
+    const p = reflectionPrompt(world, 'coco', ['Coco performs.'])
+    expect(p.user).not.toContain('Berry Fields fondly')
+    expect(p.user).not.toContain('Needs (0-100)')
+    expect(p.user).not.toContain('You carry')
+    expect(p.system).toMatch(/fresh words/)
+    expect(p.system).toMatch(/Never mention numbers/)
+  })
+
+  it('conversation and plan prompts also forbid quoting stats', () => {
+    const world = createWorld(5)
+    expect(conversationPrompt(world, 'mei', 'tavi').system).toMatch(/Never mention numbers/)
+    expect(planPrompt(world, 'mei').system).toMatch(/Never mention numbers/)
+  })
+
   it('keeps every prompt within the token budget, even with a full diary and a long day', () => {
     const world = createWorld(5)
     for (let i = 0; i < MAX_MEMORIES + 4; i++) addReflection(world, 'coco', 'x'.repeat(240))
@@ -62,6 +98,7 @@ describe('prompt builders', () => {
       for (const p of [
         conversationPrompt(world, id, other),
         planPrompt(world, id),
+        planPrompt(world, id, 'tomorrow'),
         reflectionPrompt(world, id, events),
       ]) {
         expect(promptTokens(p)).toBeLessThan(PROMPT_BUDGET_TOKENS)

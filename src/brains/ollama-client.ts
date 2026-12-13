@@ -32,6 +32,9 @@ export const DEFAULT_OLLAMA: OllamaConfig = {
   temperature: 0.7,
 }
 
+/** How long Ollama keeps the model loaded after a call. */
+const KEEP_ALIVE = '10m'
+
 export type Health =
   { ok: true; models: string[]; hasModel: boolean } | { ok: false; reason: string }
 
@@ -86,6 +89,42 @@ export class OllamaClient {
   }
 
   /**
+   * Load the model into memory and keep it there, so the first real question does not
+   * pay the 8 to 18 s start-up measured on a cold model. Never throws.
+   */
+  async warmUp(): Promise<boolean> {
+    try {
+      const res = await this.timedFetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // The context size must match the real questions: Ollama reloads the model when it
+        // differs (measured: a warm-up without it made the first real call take 9.4 s, not 1.6 s).
+        body: JSON.stringify({
+          model: this.config.model,
+          keep_alive: KEEP_ALIVE,
+          options: { num_ctx: this.config.numCtx },
+        }),
+      })
+      return res.ok
+    } catch {
+      return false
+    }
+  }
+
+  /** Free the model's memory (an 8 GB computer notices 2 GB). Never throws. */
+  async unload(): Promise<void> {
+    try {
+      await this.timedFetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: this.config.model, keep_alive: 0 }),
+      })
+    } catch {
+      // Nothing to do: the server is gone, so the model is gone too.
+    }
+  }
+
+  /**
    * Ask the model for one JSON object. Retries once if the reply is not valid JSON
    * (small models sometimes ramble); a network failure or timeout is not retried,
    * because the server is probably down or overloaded and retrying only adds delay.
@@ -101,6 +140,7 @@ export class OllamaClient {
             model: this.config.model,
             stream: false,
             format: 'json',
+            keep_alive: KEEP_ALIVE,
             options: { temperature: this.config.temperature, num_ctx: this.config.numCtx },
             messages: [
               { role: 'system', content: system },

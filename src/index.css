@@ -466,6 +466,12 @@ input {
   border-left-color: #e8975a;
 }
 
+.minds-hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.85rem;
+  color: var(--accent);
+}
+
 .calllog {
   margin-top: 0.5rem;
   font-size: 0.85rem;

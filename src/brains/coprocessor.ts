@@ -45,6 +45,10 @@ import {
 export interface ChatClient {
   health(): Promise<Health>
   chatJson(system: string, user: string): Promise<ChatResult>
+  /** Load the model into memory ahead of the first question. Optional. */
+  warmUp?(): Promise<boolean>
+  /** Free the model's memory. Optional. */
+  unload?(): Promise<void>
 }
 
 export type JobKind = 'plan' | 'talk' | 'reflect'
@@ -108,6 +112,17 @@ const MAX_CALL_LOG = 200
 const TALK_STALE_HOURS = 6
 /** Diary entries are written around bedtime. */
 const REFLECT_FROM_HOUR = 21
+/**
+ * From this hour on, ask for tomorrow's plans. Three plans take roughly 7 island hours at
+ * 1x (measured), so starting at 16:00 lets them arrive before midnight and be in place
+ * when the day begins. Asking in the morning left plans landing between 08:00 and 16:00.
+ */
+const PLAN_AHEAD_FROM_HOUR = 16
+/**
+ * A villager chatting every hour would bury the model. One spoken line per speaker per
+ * this many hours (the Chats feed already merges chats within three hours).
+ */
+const TALK_COOLDOWN_HOURS = 3
 
 const PRIORITY: Record<JobKind, number> = { plan: 0, reflect: 1, talk: 2 }
 
@@ -146,6 +161,7 @@ export class Coprocessor {
   private lastTick = 0
   private planned: Partial<Record<VillagerId, number>> = {}
   private reflected: Partial<Record<VillagerId, number>> = {}
+  private lastTalkAsk: Partial<Record<VillagerId, number>> = {}
   readonly calls: CallRecord[] = []
 
   constructor(client: ChatClient, options: Partial<CoprocessorOptions> = {}) {
@@ -169,6 +185,10 @@ export class Coprocessor {
       this.message =
         'Ollama is running but the model is not downloaded yet. Villagers are using their rules.'
     } else {
+      // Load the model now, so the first real question is not the one that waits 15 s.
+      this.message = 'Loading the model… (about 15 seconds the first time)'
+      await this.client.warmUp?.()
+      if (generation !== this.generation) return this.status()
       this.state = 'ready'
       this.failures = 0
       this.message = `Local AI is thinking for ${this.names()}.`
@@ -186,6 +206,7 @@ export class Coprocessor {
     this.answers = []
     this.planned = {}
     this.reflected = {}
+    this.lastTalkAsk = {}
     this.capDay = 0
     this.callsToday = 0
   }
@@ -198,6 +219,7 @@ export class Coprocessor {
     this.queue = []
     this.answers = []
     this.failures = 0
+    void this.client.unload?.()
   }
 
   status(): CoStatus {
@@ -240,8 +262,17 @@ export class Coprocessor {
 
     for (const id of this.options.villagers) {
       if (!clock.isNight && this.planned[id] !== clock.day && !activePlan(world, id)) {
+        // No plan for today yet (first day, or the AI was just switched on): ask now.
         this.planned[id] = clock.day
-        this.enqueue('plan', id, null, world, planPrompt(world, id))
+        this.enqueue('plan', id, null, world, planPrompt(world, id), clock.day)
+      } else if (
+        this.planned[id] === clock.day &&
+        clock.hour >= PLAN_AHEAD_FROM_HOUR &&
+        this.planned[id] !== clock.day + 1
+      ) {
+        // Today is covered: plan tomorrow while the model has spare time.
+        this.planned[id] = clock.day + 1
+        this.enqueue('plan', id, null, world, planPrompt(world, id, 'tomorrow'), clock.day + 1)
       }
       if (clock.hour >= REFLECT_FROM_HOUR && this.reflected[id] !== clock.day) {
         this.reflected[id] = clock.day
@@ -260,9 +291,12 @@ export class Coprocessor {
       if (e.type !== 'action' || e.action.type !== 'talk') continue
       if (!this.options.villagers.includes(e.villager)) continue
       const to = e.action.with
+      const last = this.lastTalkAsk[e.villager]
+      if (last !== undefined && world.tick - last < TALK_COOLDOWN_HOURS) continue
       const key = `${e.villager}>${to}`
       if (asked.has(key)) continue
       asked.add(key)
+      this.lastTalkAsk[e.villager] = world.tick
       this.enqueue('talk', e.villager, to, world, conversationPrompt(world, e.villager, to))
     }
     this.pump()
@@ -290,6 +324,7 @@ export class Coprocessor {
     to: VillagerId | null,
     world: WorldState,
     prompt: Prompt,
+    forDay?: number,
   ): void {
     if (this.callsToday + this.queue.length >= this.options.capPerDay) {
       this.message = `Daily AI limit reached (${this.options.capPerDay} calls). Rules carry on until tomorrow.`
@@ -307,7 +342,9 @@ export class Coprocessor {
       ms: 0,
       applied: null,
     }
-    this.queue.push({ kind, villager, to, tick: world.tick, day: clock.day, prompt, record })
+    // `day` is the day the answer is meant for: tomorrow, for a plan asked in the evening.
+    const day = forDay ?? clock.day
+    this.queue.push({ kind, villager, to, tick: world.tick, day, prompt, record })
     // Most important first; ties keep arrival order (sort is stable).
     this.queue.sort((a, b) => PRIORITY[a.kind] - PRIORITY[b.kind])
     while (this.queue.length > this.options.maxQueue) {
@@ -386,8 +423,14 @@ export class Coprocessor {
     const arrived = this.answers
     this.answers = []
     const today = clockAt(world.tick).day
-    for (const { job, value, generation } of arrived) {
+    for (const answer of arrived) {
+      const { job, value, generation } = answer
       if (generation !== this.generation) continue
+      // A plan for tomorrow waits until tomorrow begins, then takes effect from the first hour.
+      if (job.kind === 'plan' && today < job.day) {
+        this.answers.push(answer)
+        continue
+      }
       const outcome = this.applyOne(world, job, value, today)
       job.record.applied = outcome.ok
       if (!outcome.ok) job.record.note = outcome.reason

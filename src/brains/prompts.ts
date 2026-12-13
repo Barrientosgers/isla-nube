@@ -56,22 +56,30 @@ function persona(obs: Observation): string {
   )
 }
 
-/** The villager's situation as plain sentences. */
-function situation(world: WorldState, obs: Observation): string {
+/**
+ * The villager's situation as plain sentences. The diary entry prompt asks for
+ * `brief`: with their stats and old diary in front of them, measured runs showed the model
+ * quoting numbers ("64 food points") and copying last night's entry.
+ */
+function situation(world: WorldState, obs: Observation, detail: 'full' | 'brief' = 'full'): string {
   const { self } = obs
+  const lines = [`It is ${formatClock(obs.clock)}. You are at ${placeName(self.location)}.`]
+  if (detail === 'brief') return lines.join('\n')
+
   const n = self.needs
   const inv = self.inventory
-  const lines = [
-    `It is ${formatClock(obs.clock)}. You are at ${placeName(self.location)}.`,
+  lines.push(
     `Needs (0-100): food ${Math.round(n.food)}, warmth ${Math.round(n.warmth)}, happiness ${Math.round(n.happiness)}, energy ${Math.round(n.energy)}.`,
     `You carry: ${inv.food} food, ${inv.wood} wood, ${inv.stone} stone, ${inv.shells} shells.`,
-  ]
+  )
   if (obs.events.length > 0) lines.push(`Happening on the island: ${obs.events.join(', ')}.`)
 
   const memories = world.minds[self.id].memories.slice(-RECENT_MEMORIES)
   if (memories.length > 0) lines.push(`From your diary: ${memories.map((m) => m.text).join(' | ')}`)
   return lines.join('\n')
 }
+
+const NO_STATS = 'Never mention numbers, points or stats; speak like a person, not a game.'
 
 function feelingWord(liking: number): string {
   if (liking >= 60) return 'a close friend'
@@ -92,7 +100,7 @@ export function conversationPrompt(world: WorldState, from: VillagerId, to: Vill
     'Reply with one JSON object and nothing else, with exactly these keys: ' +
     '"say" (one or two short sentences you say out loud, in character), ' +
     '"thought" (one short sentence about what you really think). ' +
-    'Only talk about things that exist on the island. Never promise resources you do not have.'
+    `Only talk about things that exist on the island. Never promise resources you do not have. ${NO_STATS}`
   const user =
     `${situation(world, obs)}\n` +
     `You are talking with ${name(to)}, ${feelingWord(liking)}.` +
@@ -103,25 +111,41 @@ export function conversationPrompt(world: WorldState, from: VillagerId, to: Vill
   return { system, user }
 }
 
-/** The morning plan. Reply shape: { focus, target, why }. */
-export function planPrompt(world: WorldState, id: VillagerId): Prompt {
+/**
+ * A plan for the day. Reply shape: { focus, target, why }. `when` is 'tomorrow' for plans
+ * asked in the evening, so they are in place when the new day begins.
+ */
+export function planPrompt(
+  world: WorldState,
+  id: VillagerId,
+  when: 'today' | 'tomorrow' = 'today',
+): Prompt {
   const obs = observe(world, id)
-  const names = VILLAGER_IDS.filter((o) => o !== id).map((o) => CAST[o].name)
+  const others = VILLAGER_IDS.filter((o) => o !== id)
+  const names = others.map((o) => CAST[o].name)
   const system =
     `${persona(obs)} ` +
     'Reply with one JSON object and nothing else, with exactly these keys: ' +
     `"focus" (one of: ${FOCUS_KINDS.join(', ')}), ` +
     `"target" (one of: ${names.join(', ')}, or null), ` +
-    '"why" (one short sentence about why this is your focus today).'
-  const where = VILLAGER_IDS.filter((o) => o !== id)
-    .map((o) => `${CAST[o].name} is ${placeName(obs.whereabouts[o])}`)
+    `"why" (one short sentence about why this is your focus ${when}). ` +
+    'Choose the target who matters most for your plan, or null if nobody does; ' +
+    'do not pick the same villager out of habit. ' +
+    NO_STATS
+  // Say how each neighbour feels about you and whether they look hungry, so the choice is grounded.
+  const where = others
+    .map((o) => {
+      const liking = world.relationships[id][o] ?? 0
+      const hungry = world.villagers[o].needs.food < 35 ? ', looks hungry' : ''
+      return `${CAST[o].name} (${feelingWord(liking)}${hungry}) is ${placeName(obs.whereabouts[o])}`
+    })
     .join('; ')
   const user =
     `${situation(world, obs)}\n` +
     `The village stockpile holds ${obs.village.stockpile.food} food and ${obs.village.stockpile.wood} wood; ` +
     `${obs.village.houses} houses stand and ${obs.village.homeless} villagers have no home.\n` +
     `${where}.\n` +
-    'What is your focus for today?'
+    `What is your focus for ${when}?`
   return { system, user }
 }
 
@@ -134,9 +158,10 @@ export function reflectionPrompt(world: WorldState, id: VillagerId, events: stri
   const system =
     `${persona(obs)} ` +
     'Reply with one JSON object and nothing else, with exactly one key: ' +
-    '"reflection" (two short sentences in your own voice: what mattered today, and what you will remember about whom).'
+    '"reflection" (two short sentences in your own voice: what mattered today, and what you will remember about whom). ' +
+    `Write only about what happened today, in fresh words. ${NO_STATS}`
   const today = events.length > 0 ? events.slice(-12).join('\n') : 'Nothing much happened.'
-  const user = `${situation(world, obs)}\nToday:\n${today}\nWrite your diary entry.`
+  const user = `${situation(world, obs, 'brief')}\nToday:\n${today}\nWrite your diary entry.`
   return { system, user }
 }
 
