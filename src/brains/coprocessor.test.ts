@@ -256,7 +256,7 @@ describe('the daily cap', () => {
   it('puts plans ahead of chatter when the line is long', async () => {
     const world = createWorld(1)
     const f = fakeClient()
-    const co = await readyCo(f.client, { maxQueue: 3 })
+    const co = await readyCo(f.client, { maxQueue: 3, talksPerDay: 10 })
     at(world, 2, 8)
     co.beforeHour(world)
     co.afterHour(world, [
@@ -418,11 +418,47 @@ describe('rationing talk', () => {
   it('rations each speaker separately', async () => {
     const world = createWorld(1)
     const f = fakeClient()
-    const co = await readyCo(f.client)
+    const co = await readyCo(f.client, { talksPerDay: 10 })
     at(world, 2, 12)
     co.afterHour(world, [talk('mei', 'tavi', 1), talk('coco', 'mei', 1), talk('tavi', 'coco', 1)])
     await co.idle()
     expect(f.stats().calls).toBe(3)
+  })
+})
+
+describe('the daily talk budget', () => {
+  it('asks for two spoken lines a day, then starts again the next day', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 12)
+    co.afterHour(world, [talk('mei', 'tavi', 1), talk('coco', 'mei', 1), talk('tavi', 'coco', 1)])
+    at(world, 2, 18)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick)])
+    await co.idle()
+    expect(f.stats().calls).toBe(2)
+    at(world, 3, 3)
+    co.beforeHour(world)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick)])
+    await co.idle()
+    expect(f.stats().calls).toBe(3)
+  })
+
+  it('answers talk before a waiting diary, because a line goes stale and a diary does not', async () => {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 8)
+    co.beforeHour(world)
+    await co.idle()
+    // Evening: the three diaries are queued first, then someone speaks.
+    at(world, 2, 21)
+    co.beforeHour(world)
+    co.afterHour(world, [talk('mei', 'tavi', world.tick)])
+    await co.idle()
+    const kinds = co.calls.map((c) => c.kind)
+    expect(kinds.indexOf('talk')).toBeLessThan(kinds.lastIndexOf('reflect'))
+    expect(kinds.filter((k) => k === 'reflect')).toHaveLength(3)
   })
 })
 

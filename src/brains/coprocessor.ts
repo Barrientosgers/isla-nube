@@ -68,6 +68,11 @@ export interface CoprocessorOptions {
   retryAfterHours: number
   /** Consecutive failed calls before giving up for a while. */
   maxFailures: number
+  /**
+   * Most spoken lines asked per island day. The model has room for about 8 or 9 calls a
+   * day at 1x (measured), and plans and diaries need 6, so talk gets the remaining 2.
+   */
+  talksPerDay: number
 }
 
 export const DEFAULT_COPROCESSOR: CoprocessorOptions = {
@@ -78,6 +83,7 @@ export const DEFAULT_COPROCESSOR: CoprocessorOptions = {
   maxQueue: 8,
   retryAfterHours: 6,
   maxFailures: 3,
+  talksPerDay: 2,
 }
 
 export type CoState = 'off' | 'checking' | 'ready' | 'down' | 'no-model'
@@ -124,7 +130,11 @@ const PLAN_AHEAD_FROM_HOUR = 16
  */
 const TALK_COOLDOWN_HOURS = 3
 
-const PRIORITY: Record<JobKind, number> = { plan: 0, reflect: 1, talk: 2 }
+/**
+ * Lowest runs first. A spoken line goes stale within hours, while a diary entry can still
+ * be written the next day, so talk is ahead of diaries.
+ */
+const PRIORITY: Record<JobKind, number> = { plan: 0, talk: 1, reflect: 2 }
 
 interface Job {
   kind: JobKind
@@ -162,6 +172,7 @@ export class Coprocessor {
   private planned: Partial<Record<VillagerId, number>> = {}
   private reflected: Partial<Record<VillagerId, number>> = {}
   private lastTalkAsk: Partial<Record<VillagerId, number>> = {}
+  private talksToday = 0
   readonly calls: CallRecord[] = []
 
   constructor(client: ChatClient, options: Partial<CoprocessorOptions> = {}) {
@@ -207,6 +218,7 @@ export class Coprocessor {
     this.planned = {}
     this.reflected = {}
     this.lastTalkAsk = {}
+    this.talksToday = 0
     this.capDay = 0
     this.callsToday = 0
   }
@@ -251,6 +263,7 @@ export class Coprocessor {
     if (clock.day !== this.capDay) {
       this.capDay = clock.day
       this.callsToday = 0
+      this.talksToday = 0
     }
 
     this.applyAnswers(world)
@@ -290,6 +303,7 @@ export class Coprocessor {
     for (const e of entries) {
       if (e.type !== 'action' || e.action.type !== 'talk') continue
       if (!this.options.villagers.includes(e.villager)) continue
+      if (this.talksToday >= this.options.talksPerDay) break
       const to = e.action.with
       const last = this.lastTalkAsk[e.villager]
       if (last !== undefined && world.tick - last < TALK_COOLDOWN_HOURS) continue
@@ -297,6 +311,7 @@ export class Coprocessor {
       if (asked.has(key)) continue
       asked.add(key)
       this.lastTalkAsk[e.villager] = world.tick
+      this.talksToday++
       this.enqueue('talk', e.villager, to, world, conversationPrompt(world, e.villager, to))
     }
     this.pump()
