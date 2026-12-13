@@ -366,16 +366,20 @@ user has reviewed and approved the changes.
     to 11, church on days 21 to 34, and all 3 houses still built.
   - The angel's model is told only whether the days were quiet, eventful or troubled. Given the
     facts, it got them wrong (it called a storm over while it was still blowing).
-- Phase 8 (branch `phase-8-undercover`):
-  1. In progress: docs (this section and the undercover villager decisions).
-  2. Engine: the visitor slot, arriving and leaving; save format 5.
-  3. The owner's actions and their controls.
-  4. Talking with villagers.
-  5. Suspicion.
-  6. Reveal and reactions.
-  7. Drawing, inspector and news.
-  8. Measured run with Local AI and Chrome check.
-  9. Docs and PR #8.
+- Phase 8: built on branch `phase-8-undercover` (PR #8). The owner joins as a newcomer who
+  walks, works, eats, gives, trades and talks, villagers grow suspicious of miracles that happen
+  around them, and the owner can reveal themselves. Save format 5.
+  - The newcomer lives in `world.visitor`, outside the six-villager cast, so faith, goals,
+    diaries and brains are unchanged. A test runs 72 hours with and without one and finds the
+    villagers and the random generator identical.
+  - Suspicion: +15 for a miracle seen beside the newcomer, +20 more if they had just spoken of
+    that need, 1.5 times for Luma, −3 a day when nothing strange happens. Wondering from 30,
+    suspecting (and saying so) from 60.
+  - A reveal is heard by all six at once, with fixed lines chosen by their faith.
+  - Measured (seed 42, 0.5x, 6 island days, `llama3.2:3b`, 8 GB M2, 23 messages to villagers):
+    116 calls, none failed, 2 spoken lines refused as too late; median 2.7 s (1.5 to 5.6 s),
+    replies 2.8 s (1.5 to 5.1 s); swap grew from 7.9 to 11.0 GB. After 4 miracles, 4 villagers
+    were wondering and none suspected.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
@@ -396,6 +400,16 @@ user has reviewed and approved the changes.
   - The owner can make their own prophecy come true, or calm a storm they started, and gain
     faith. Left in on purpose.
   - A prayer's words can drift from the need it was made for. The game goes by the need.
+  - The newcomer's replies from the model invent things, and after a reveal it sometimes
+    forgets who it is talking to (measured run: Bruno told the newcomer he was still waiting for
+    an answer from the Creator).
+  - Villagers have no feelings about the newcomer, and their diaries leave them out until a
+    reveal.
+  - Sailing away and arriving under a new name clears suspicion. A reveal is never forgotten.
+  - Suspicion's numbers are a first guess, tried only in one scripted run and a hand check.
+  - Replay export must also rename or remove the newcomer (`world.visitor`,
+    `world.revelation` and their log entries), and allow for goods they gave or traded, which
+    stay with villagers and are not marked.
   - The log viewer covers model calls only and clears on reload. A viewer for every thought and
     action is not built.
   - On an 8 GB Mac, Local AI can slow badly when swap is nearly full (measured: calls up to
