@@ -29,6 +29,7 @@ const KINDS: Record<JobKind, string> = {
   plan: 'Plans',
   talk: 'Talk',
   reflect: 'Diaries',
+  angel: 'Angel',
 }
 
 function CallLine({ call }: { call: CallRecord }) {
@@ -48,7 +49,7 @@ function CallLine({ call }: { call: CallRecord }) {
         Day {c.day}, {String(c.hour).padStart(2, '0')}:00
         {call.attempts > 0 && ` · ${(call.ms / 1000).toFixed(1)} s`}
       </span>
-      {CAST[call.villager].name} · {call.kind} · {outcome}
+      {call.villager === 'angel' ? 'The angel' : CAST[call.villager].name} · {call.kind} · {outcome}
       {outcome !== 'used' && call.note !== 'answered' && ` (${call.note})`}
       {call.answer && <code>{call.answer}</code>}
     </li>

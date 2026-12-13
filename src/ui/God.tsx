@@ -15,6 +15,14 @@ import {
   type MiracleKind,
   type Obedience,
 } from '../engine/index.ts'
+import { useState } from 'react'
+import {
+  angelReport,
+  reportMailLink,
+  reportMood,
+  reportSections,
+  type AngelReport,
+} from '../sim/angel.ts'
 import type { SimulationController } from '../sim/controller.ts'
 
 const MIRACLES: Record<MiracleKind, string> = {
@@ -33,6 +41,64 @@ const OBEDIENCE: Record<Obedience, string> = {
 /** How many of the latest prayers and prophecies are listed. */
 const LISTED = 5
 
+/** Where the address for reports is remembered: this browser only, never the code. */
+const EMAIL_KEY = 'isla-nube-owner-email'
+
+function Angel({ controller }: { controller: SimulationController }) {
+  const [report, setReport] = useState<AngelReport | null>(null)
+  const [opening, setOpening] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [email, setEmail] = useState(() => window.localStorage.getItem(EMAIL_KEY) ?? '')
+
+  const ask = async () => {
+    const next = angelReport(controller.world)
+    setReport(next)
+    setOpening('')
+    setAsking(true)
+    setOpening((await controller.narrate(reportMood(next))) ?? '')
+    setAsking(false)
+  }
+
+  const remember = (value: string) => {
+    setEmail(value)
+    window.localStorage.setItem(EMAIL_KEY, value)
+  }
+
+  return (
+    <>
+      <h3>Your angel</h3>
+      <button type="button" disabled={asking} onClick={() => void ask()}>
+        {asking ? 'The angel is thinking…' : 'Ask the angel'}
+      </button>
+      {report && (
+        <div className="report">
+          {opening && <p className="opening">{opening}</p>}
+          {reportSections(report).map((section) => (
+            <section key={section.title}>
+              <h4>{section.title}</h4>
+              <ul>
+                {section.lines.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          <label>
+            Your email
+            <input
+              type="email"
+              value={email}
+              placeholder="optional"
+              onChange={(e) => remember(e.target.value)}
+            />
+          </label>
+          <a href={reportMailLink(email, report, opening)}>Email it to me</a>
+        </div>
+      )}
+    </>
+  )
+}
+
 /** The Creator's powers and what the island makes of them. Part of the owner panel. */
 export function God({ controller }: { controller: SimulationController }) {
   const { world } = controller
@@ -43,6 +109,8 @@ export function God({ controller }: { controller: SimulationController }) {
 
   return (
     <>
+      <Angel controller={controller} />
+
       <h3>Miracles</h3>
       <div className="picker" role="group" aria-label="Miracles">
         {MIRACLE_KINDS.map((kind) => {

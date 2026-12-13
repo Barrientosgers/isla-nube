@@ -264,6 +264,7 @@ describe('SimulationController.attachMinds', () => {
           entriesSeen = entries
         },
         handlesWhisper: () => false,
+        narrate: () => Promise.resolve(null),
         forget: () => calls.push('forget'),
       },
     }

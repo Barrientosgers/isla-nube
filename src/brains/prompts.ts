@@ -276,6 +276,24 @@ export function whisperPrompt(world: WorldState, id: VillagerId, whisper: Whispe
   return { system, user }
 }
 
+/** How things stand on the island, in one word the angel can speak to. */
+export type Mood = 'quiet' | 'eventful' | 'troubled'
+
+/**
+ * The angel's greeting before a report. It is told only the mood, never the
+ * facts: given them, the model got them wrong (it called a storm over while it
+ * was still blowing). The facts are shown from the log instead.
+ */
+export function angelPrompt(mood: Mood): Prompt {
+  const system =
+    'You are an angel who watches over an island and reports to its Creator. ' +
+    'Reply with one JSON object and nothing else, with exactly one key: ' +
+    '"opening" (one short, warm sentence of greeting before your report). ' +
+    'Do not mention any names, events, weather or numbers.'
+  const user = `The days have been ${mood}. Write your greeting.`
+  return { system, user }
+}
+
 // ---- Parsers: pick fields out of untrusted JSON. The engine validates the values. ----
 
 export function parseConversation(value: Record<string, unknown>): {

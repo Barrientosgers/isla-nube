@@ -34,6 +34,7 @@ import {
   type MindResult,
 } from '../engine/index.ts'
 import { positionOf, type Point } from '../render/layout.ts'
+import type { Mood } from '../brains/prompts.ts'
 import { describe, whisperThought } from './happenings.ts'
 
 /** A fresh random seed for a new island (UI only; the engine never uses Math.random). */
@@ -81,6 +82,8 @@ export interface MindsHook {
   afterHour(world: WorldState, entries: readonly LogEntry[]): void
   /** Whether it will decide about this villager's waiting whisper. */
   handlesWhisper(id: VillagerId, world: WorldState): boolean
+  /** Words for the angel's report, or null if the model cannot give any. */
+  narrate(mood: Mood, tick: number): Promise<string | null>
   /** The island changed: drop anything that belonged to the old one. */
   forget(): void
 }
@@ -310,6 +313,11 @@ export class SimulationController {
       this.thoughts[entry.villager] = { text, atMs: this.elapsedMs, held: true }
     }
     this.tellHappenings([...settled, ...entries])
+  }
+
+  /** The angel's opening to a report, when Local AI is on. */
+  narrate(mood: Mood): Promise<string | null> {
+    return this.minds?.narrate(mood, this.world.tick) ?? Promise.resolve(null)
   }
 
   /** Do something to the island between hours, and show it at once if it worked. */
