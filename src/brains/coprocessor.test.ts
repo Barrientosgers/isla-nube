@@ -9,7 +9,7 @@ import {
   type VillagerId,
   type WorldState,
 } from '../engine/index.ts'
-import { Coprocessor, type ChatClient } from './coprocessor.ts'
+import { Coprocessor, MAX_CAP, type ChatClient } from './coprocessor.ts'
 import type { ChatResult, Health } from './ollama-client.ts'
 
 /** A fake model server: answers by looking at the system prompt's JSON keys. */
@@ -662,5 +662,83 @@ describe('whispers', () => {
     sendWhisper(world, 'luma', 'The summit is calling.')
     co.beforeHour(world)
     expect(co.handlesWhisper('luma', world)).toBe(false)
+  })
+})
+
+describe('budget controls', () => {
+  it('asks nothing while paused, and asks what it dropped once resumed', async () => {
+    const fake = fakeClient()
+    const co = await readyCo(fake.client)
+    const world = createWorld(1)
+    at(world, 1, 8)
+    co.setPaused(true)
+    co.beforeHour(world)
+    await co.idle()
+    expect(fake.stats().calls).toBe(0)
+    expect(co.status()).toMatchObject({ paused: true, queued: 0 })
+    expect(co.status().message).toContain('paused')
+
+    co.setPaused(false)
+    co.beforeHour(world)
+    await co.idle()
+    expect(fake.stats().calls).toBe(3)
+  })
+
+  it('drops the queue when paused mid-way, keeping the call already sent', async () => {
+    const fake = fakeClient()
+    const co = await readyCo(fake.client)
+    const world = createWorld(1)
+    at(world, 1, 8)
+    co.beforeHour(world)
+    co.setPaused(true)
+    await co.idle()
+    expect(fake.stats().calls).toBe(1)
+    expect(co.calls.filter((c) => c.note === 'dropped: AI paused')).toHaveLength(2)
+
+    co.setPaused(false)
+    at(world, 1, 9)
+    co.beforeHour(world)
+    await co.idle()
+    expect(fake.stats().calls).toBe(3)
+  })
+
+  it('leaves whispers to the rules while paused', async () => {
+    const co = await readyCo(fakeClient().client)
+    const world = createWorld(1)
+    sendWhisper(world, 'tavi', 'x')
+    co.setPaused(true)
+    co.beforeHour(world)
+    expect(co.handlesWhisper('tavi', world)).toBe(false)
+  })
+
+  it('takes a new cap at once, within limits, and asks more when it is raised', async () => {
+    const fake = fakeClient()
+    const co = await readyCo(fake.client, { capPerDay: 1 })
+    const world = createWorld(1)
+    at(world, 1, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(fake.stats().calls).toBe(1)
+
+    co.setCap(10)
+    co.beforeHour(world)
+    await co.idle()
+    expect(fake.stats().calls).toBe(3)
+
+    co.setCap(-5)
+    expect(co.status().cap).toBe(0)
+    co.setCap(9999)
+    expect(co.status().cap).toBe(MAX_CAP)
+    co.setCap(Number.NaN)
+    expect(co.status().cap).toBe(MAX_CAP)
+  })
+
+  it('keeps what the model replied in the call log', async () => {
+    const co = await readyCo(fakeClient().client)
+    const world = createWorld(1)
+    at(world, 1, 8)
+    co.beforeHour(world)
+    await co.idle()
+    expect(co.calls[0]?.answer).toContain('"focus":"socialize"')
   })
 })

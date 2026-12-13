@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Coprocessor, DEFAULT_COPROCESSOR } from '../brains/coprocessor.ts'
+import {
+  Coprocessor,
+  DEFAULT_COPROCESSOR,
+  MAX_CAP,
+  type CallRecord,
+  type JobKind,
+} from '../brains/coprocessor.ts'
 import { OllamaClient } from '../brains/ollama-client.ts'
-import { CAST, clockAt } from '../engine/index.ts'
+import { CAST, VILLAGER_IDS, clockAt, type VillagerId } from '../engine/index.ts'
 import type { SimulationController, Speed } from '../sim/controller.ts'
 import { dayLines } from '../sim/inspector.ts'
-
-/** How many of the latest model calls the log shows. */
-const LOG_LINES = 8
 
 /**
  * The "Villager minds" switch: Rules (default) or Local AI.
@@ -21,11 +24,46 @@ const LOG_LINES = 8
  */
 const AI_SPEED: Speed = 0.5
 
+const KINDS: Record<JobKind, string> = {
+  whisper: 'Whispers',
+  plan: 'Plans',
+  talk: 'Talk',
+  reflect: 'Diaries',
+}
+
+function CallLine({ call }: { call: CallRecord }) {
+  const c = clockAt(call.tick)
+  const outcome = call.applied
+    ? 'used'
+    : call.applied === false
+      ? 'refused'
+      : call.ok
+        ? 'waiting'
+        : call.attempts === 0
+          ? 'not sent'
+          : 'failed'
+  return (
+    <li>
+      <span className="when">
+        Day {c.day}, {String(c.hour).padStart(2, '0')}:00
+        {call.attempts > 0 && ` · ${(call.ms / 1000).toFixed(1)} s`}
+      </span>
+      {CAST[call.villager].name} · {call.kind} · {outcome}
+      {outcome !== 'used' && call.note !== 'answered' && ` (${call.note})`}
+      {call.answer && <code>{call.answer}</code>}
+    </li>
+  )
+}
+
 export function Minds({ controller, speed }: { controller: SimulationController; speed: Speed }) {
   const [co, setCo] = useState<Coprocessor | null>(null)
   // The speed to go back to when Local AI is switched off.
   const [rulesSpeed, setRulesSpeed] = useState<Speed>(1)
   const [checking, setChecking] = useState(false)
+  // The owner's daily limit, remembered while the page is open.
+  const [cap, setCap] = useState(DEFAULT_COPROCESSOR.capPerDay)
+  const [onlyWho, setOnlyWho] = useState<VillagerId | ''>('')
+  const [onlyKind, setOnlyKind] = useState<JobKind | ''>('')
   // The coprocessor changes between island hours (a call finishes, a retry
   // happens), so re-read its status once a second while it is on.
   const [, refresh] = useState(0)
@@ -39,6 +77,7 @@ export function Minds({ controller, speed }: { controller: SimulationController;
     setChecking(true)
     const next = new Coprocessor(new OllamaClient((url, init) => window.fetch(url, init)), {
       summarizeDay: dayLines,
+      capPerDay: cap,
     })
     setCo(next)
     setRulesSpeed(speed)
@@ -55,6 +94,21 @@ export function Minds({ controller, speed }: { controller: SimulationController;
     setCo(null)
   }
 
+  const changeCap = (value: number) => {
+    setCap(value)
+    co?.setCap(value)
+  }
+
+  const togglePause = () => {
+    if (!co) return
+    co.setPaused(!co.status().paused)
+    refresh((n) => n + 1)
+  }
+
+  const calls = (co?.calls ?? [])
+    .filter((c) => (!onlyWho || c.villager === onlyWho) && (!onlyKind || c.kind === onlyKind))
+    .toReversed()
+
   const status = co?.status() ?? null
   const failed = status?.state === 'down' || status?.state === 'no-model'
   const thinkers = DEFAULT_COPROCESSOR.villagers.map((id) => CAST[id].name).join(', ')
@@ -69,12 +123,29 @@ export function Minds({ controller, speed }: { controller: SimulationController;
         <button type="button" aria-pressed={!!co} disabled={!!co} onClick={() => void turnOn()}>
           Local AI
         </button>
+        {co && status?.state === 'ready' && (
+          <button type="button" aria-pressed={status.paused} onClick={togglePause}>
+            {status.paused ? 'Resume AI' : 'Pause AI'}
+          </button>
+        )}
         {co && failed && (
           <button type="button" onClick={() => void co.start()} disabled={checking}>
             Check again
           </button>
         )}
       </div>
+
+      <label className="cap">
+        Daily AI limit
+        <input
+          type="number"
+          min={0}
+          max={MAX_CAP}
+          value={cap}
+          onChange={(e) => changeCap(Math.min(MAX_CAP, Math.max(0, Math.round(+e.target.value))))}
+        />
+        calls per island day
+      </label>
 
       {status ? (
         <>
@@ -94,32 +165,42 @@ export function Minds({ controller, speed }: { controller: SimulationController;
           </p>
           {co && co.calls.length > 0 && (
             <details className="calllog">
-              <summary>Call log (latest {Math.min(LOG_LINES, co.calls.length)})</summary>
-              <ol>
-                {co.calls
-                  .slice(-LOG_LINES)
-                  .toReversed()
-                  .map((call, i) => {
-                    const c = clockAt(call.tick)
-                    const outcome = call.applied
-                      ? 'used'
-                      : call.applied === false
-                        ? 'refused'
-                        : call.ok
-                          ? 'waiting'
-                          : 'failed'
-                    return (
-                      <li key={`${call.tick}-${call.kind}-${call.villager}-${i}`}>
-                        <span className="when">
-                          Day {c.day}, {String(c.hour).padStart(2, '0')}:00 ·{' '}
-                          {(call.ms / 1000).toFixed(1)} s
-                        </span>
-                        {CAST[call.villager].name} · {call.kind} · {outcome}
-                        {outcome !== 'used' && call.note !== 'answered' && ` (${call.note})`}
-                      </li>
-                    )
-                  })}
-              </ol>
+              <summary>Call log ({co.calls.length})</summary>
+              <div className="filters">
+                <select
+                  aria-label="Show calls by villager"
+                  value={onlyWho}
+                  onChange={(e) => setOnlyWho(e.target.value as VillagerId | '')}
+                >
+                  <option value="">Everyone</option>
+                  {VILLAGER_IDS.map((id) => (
+                    <option key={id} value={id}>
+                      {CAST[id].name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Show calls by kind"
+                  value={onlyKind}
+                  onChange={(e) => setOnlyKind(e.target.value as JobKind | '')}
+                >
+                  <option value="">All kinds</option>
+                  {Object.entries(KINDS).map(([kind, label]) => (
+                    <option key={kind} value={kind}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {calls.length === 0 ? (
+                <p className="muted">No calls match.</p>
+              ) : (
+                <ol>
+                  {calls.map((call, i) => (
+                    <CallLine key={`${call.tick}-${call.kind}-${call.villager}-${i}`} call={call} />
+                  ))}
+                </ol>
+              )}
             </details>
           )}
         </>
