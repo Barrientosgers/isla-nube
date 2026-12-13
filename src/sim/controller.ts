@@ -22,6 +22,14 @@ import {
   type VillagerId,
   type WorldState,
   sendWhisper,
+  command,
+  performMiracle,
+  prophesy,
+  setObedience,
+  type CommandKind,
+  type MiracleKind,
+  type Obedience,
+  type ProphecyKind,
   triggerEvent,
   type MindResult,
 } from '../engine/index.ts'
@@ -213,11 +221,26 @@ export class SimulationController {
 
   /** The owner starts an event now. False if that kind is already happening. */
   startEvent(kind: EventKind): boolean {
-    const before = this.world.log.length
-    if (!triggerEvent(this.world, kind, undefined, true)) return false
-    this.tellHappenings(this.world.log.slice(before))
-    this.hoursPassed()
-    return true
+    return this.actAsOwner((world) => triggerEvent(world, kind, undefined, true))
+  }
+
+  miracle(kind: MiracleKind): boolean {
+    return this.actAsOwner((world) => performMiracle(world, kind).ok)
+  }
+
+  prophesy(kind: ProphecyKind): boolean {
+    return this.actAsOwner((world) => prophesy(world, kind).ok)
+  }
+
+  command(kind: CommandKind): boolean {
+    return this.actAsOwner((world) => command(world, kind).ok)
+  }
+
+  setObedience(obedience: Obedience): void {
+    this.actAsOwner((world) => {
+      setObedience(world, obedience)
+      return true
+    })
   }
 
   /** Open (or, with null, close) the inspector for a villager. */
@@ -287,6 +310,15 @@ export class SimulationController {
       this.thoughts[entry.villager] = { text, atMs: this.elapsedMs, held: true }
     }
     this.tellHappenings([...settled, ...entries])
+  }
+
+  /** Do something to the island between hours, and show it at once if it worked. */
+  private actAsOwner(act: (world: WorldState) => boolean): boolean {
+    const before = this.world.log.length
+    if (!act(this.world)) return false
+    this.tellHappenings(this.world.log.slice(before))
+    this.hoursPassed()
+    return true
   }
 
   private tellHappenings(entries: readonly LogEntry[]): void {

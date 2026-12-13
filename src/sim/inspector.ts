@@ -65,6 +65,8 @@ export interface VillagerView {
   /** "At Crystal River", "Walking to the Village", "Collapsed at the quarry". */
   where: string
   hasHome: boolean
+  /** 0 to 100, or null on an island where the Creator has never acted. */
+  faith: number | null
   /** The latest thought, even after its bubble faded. */
   thought: string | null
   recent: RecentLine[]
@@ -297,6 +299,7 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     inventory: { ...v.inventory },
     where: whereIs(world, id),
     hasHome: v.homeId !== null,
+    faith: world.faith.lastActTick === null ? null : Math.round(world.faith.levels[id]),
     thought,
     recent: recentLines(world.log, id),
     plan: planSentence(world, id),

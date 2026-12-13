@@ -190,3 +190,12 @@ describe('whisperReports', () => {
     ])
   })
 })
+
+describe('inspect: faith', () => {
+  it('is shown only once the Creator has acted', () => {
+    const world = createWorld(1)
+    expect(inspect(world, 'mei', null).faith).toBeNull()
+    world.faith.lastActTick = world.tick
+    expect(inspect(world, 'mei', null).faith).toBe(30)
+  })
+})

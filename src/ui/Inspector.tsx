@@ -67,6 +67,12 @@ export function Inspector({ controller, snapshot }: Props) {
             </p>
           )}
 
+          {view.faith !== null && (
+            <p className="muted">
+              Faith <meter min={0} max={100} value={view.faith} aria-label="Faith" /> {view.faith}
+            </p>
+          )}
+
           <h4>Needs</h4>
           <dl className="needs">
             {(Object.keys(NEED_LABELS) as (keyof Needs)[]).map((key) => (
