@@ -29,7 +29,8 @@ export const PRAYER_NEEDS = ['food', 'rain', 'calm'] as const
 
 export type PrayerNeed = (typeof PRAYER_NEEDS)[number]
 
-export const PRAYER_STATES = ['waiting', 'answered', 'unanswered'] as const
+/** 'passed': the storm or drought ended by itself, so there is nothing left to answer. */
+export const PRAYER_STATES = ['waiting', 'answered', 'unanswered', 'passed'] as const
 
 export interface Prayer {
   tick: number
@@ -217,6 +218,13 @@ function needsOf(world: WorldState, id: VillagerId): PrayerNeed[] {
   return needs
 }
 
+/** Whether the weather a prayer was about is over. Costs no faith. */
+function weatherPassed(world: WorldState, need: PrayerNeed): boolean {
+  if (need === 'calm') return !isEventActive(world, 'storm')
+  if (need === 'rain') return !isEventActive(world, 'drought')
+  return false
+}
+
 /**
  * Once an evening: prayers that waited too long lapse, and believers in need
  * pray. Nobody prays on an island where the Creator has never acted.
@@ -227,6 +235,7 @@ export function offerPrayers(world: WorldState): void {
   const since = world.tick - PRAYER_DAYS * HOURS_PER_DAY
 
   for (const prayer of faith.prayers) {
+    if (prayer.state === 'waiting' && weatherPassed(world, prayer.need)) prayer.state = 'passed'
     if (prayer.state !== 'waiting' || prayer.tick > since) continue
     prayer.state = 'unanswered'
     feel(world, prayer.from, UNANSWERED_FAITH)

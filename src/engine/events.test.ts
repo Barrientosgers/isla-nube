@@ -218,6 +218,19 @@ describe('prayers', () => {
     expect(world.faith.levels.mei).toBe(26)
   })
 
+  it('closes a weather prayer without penalty once the weather ends by itself', () => {
+    const world = believer()
+    world.villagers.mei.needs.food = 80
+    triggerEvent(world, 'storm', 1)
+    offerPrayers(world)
+    const before = { ...world.faith.levels }
+    world.activeEvents = []
+    world.tick += 24
+    offerPrayers(world)
+    expect(world.faith.prayers.every((p) => p.state === 'passed')).toBe(true)
+    expect(world.faith.levels).toStrictEqual(before)
+  })
+
   it('takes the villager\u2019s own words only while fresh', () => {
     const world = believer()
     offerPrayers(world)
