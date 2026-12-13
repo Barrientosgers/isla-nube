@@ -304,25 +304,36 @@ user has reviewed and approved the changes.
   dashboards: shared news scoring, The Nube Times, History Book, conversations feed,
   relationship web, thought inspector and the tabbed side panel (all in `src/sim/` and `src/ui/`).
 - Phase 5: done and merged (PR #5). Three AI villagers through Ollama in the local build.
-- Phase 6 (branch `phase-6-full-cast`):
-  1. In progress: docs (this section and the Phase 6 decisions).
-  2. Full cast: six AI villagers at a new 0.5x speed, then a measured real run.
-  3. Engine: whispers and storyteller events, marked in the log as owner actions; save format 3.
-  4. Whisper reactions: believe, keep or spread, with a rule-based fallback.
-  5. Owner panel: whisper, and trigger storm, drought, glowing stones or a stranger.
-  6. Budget controls (daily cap, pause AI) and a logs viewer.
-  7. Real run and a check in Chrome.
-  8. Docs and PR #6.
+- Phase 6: built on branch `phase-6-full-cast` (PR #6). All six villagers on the local model
+  at 0.5x, whispers and storyteller events through an owner-only Creator tools panel, a daily AI
+  limit, pause, and a call log. Save format 3.
+  - Measured (seed 42, 0.5x, 6 island days, 4 whispers and 1 storm, 8 GB M2): 102 calls, none
+    failed, dropped or refused; median 2.1 s (1.2 to 4.6 s); plans in place at midnight from day
+    2; whispers decided within 1 to 3 island hours.
+  - Whisper belief depends on the prompt. Measured with `llama3.2:3b` (30 calls each, two
+    whisper texts, everyone strangers): 2 of 30 believed when told "you do not have to believe
+    what you hear", 29 of 30 with one trusting line for all, 20 of 30 with a line per villager
+    (Luma a skeptic). The model may still try to tell the villager a whisper names; the engine
+    refuses.
 - Known gaps:
-  - With RuleBrain, relationships only rise, so grudges and rivals never appear yet. AI
-    villagers' words do not change feelings either.
+  - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
+    liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
+    end. Lasting grudges and rivals barely appear yet. AI villagers' words do not change
+    feelings.
+  - Whispers change what villagers believe, feel and say, not what they do.
   - Villagers on RuleBrain have no words or memories; their chats are templated summaries.
-  - The small model invents things (people, festivals) and repeats itself. Coco speaks most,
-    because Coco performs most. Its words never change the world.
-  - On an 8 GB Mac, Local AI slows badly when swap is nearly full (measured: calls up to 43 s).
-  - UI components (autosave hook, dialogs, dashboards, the Minds panel) have no automated
-    tests; they are checked by hand in Chrome. Adding a component-test library would be a
-    package change to decide with the user.
+  - The small model invents things (measured run: diaries named a "Leo", a "Luna" and an
+    "Oldman") and gets facts wrong (called Gizmo a bird). It also repeats itself. Its words
+    never change the world.
+  - Replay export (Phase 10) must handle what owner marks do not cover: a lowered liking stays
+    and can shape later, unmarked trades and talk. Words are marked for 3 days after a whisper.
+  - The log viewer covers model calls only and clears on reload. A viewer for every thought and
+    action is not built.
+  - On an 8 GB Mac, Local AI can slow badly when swap is nearly full (measured: calls up to
+    43 s in one run; another run with swap nearly full stayed at 1.2 to 4.6 s).
+  - UI components (autosave hook, dialogs, dashboards, the Minds and Creator tools panels) have
+    no automated tests; they are checked by hand in Chrome. Adding a component-test library
+    would be a package change to decide with the user.
 
 ## Architecture rules
 
