@@ -16,8 +16,10 @@ import {
   CAST,
   FOCUS_KINDS,
   PLACES,
+  RESOURCE_KINDS,
   VILLAGER_IDS,
   formatClock,
+  type Inventory,
   type PlaceId,
   type VillagerId,
   type WorldState,
@@ -89,8 +91,37 @@ function feelingWord(liking: number): string {
   return 'a rival'
 }
 
+/** What is happening when someone speaks: a plain chat, a trade just made, or a performance. */
+export type Occasion =
+  | { kind: 'chat' }
+  | { kind: 'trade'; gave: Partial<Inventory>; got: Partial<Inventory> }
+  | { kind: 'performance'; festival: boolean }
+
+const goods = (inventory: Partial<Inventory>): string =>
+  RESOURCE_KINDS.filter((r) => (inventory[r] ?? 0) > 0)
+    .map((r) => `${inventory[r]} ${r}`)
+    .join(' and ') || 'nothing'
+
+function occasionLine(occasion: Occasion, listener: string): string {
+  switch (occasion.kind) {
+    case 'chat':
+      return ''
+    case 'trade':
+      return ` You just traded with ${listener}: you gave ${goods(occasion.gave)} and got ${goods(occasion.got)}.`
+    case 'performance':
+      return occasion.festival
+        ? ` You are leading a festival and ${listener} is in the crowd.`
+        : ` You are performing and ${listener} is listening.`
+  }
+}
+
 /** What `from` says to a neighbor `to`. Reply shape: { say, thought }. */
-export function conversationPrompt(world: WorldState, from: VillagerId, to: VillagerId): Prompt {
+export function conversationPrompt(
+  world: WorldState,
+  from: VillagerId,
+  to: VillagerId,
+  occasion: Occasion = { kind: 'chat' },
+): Prompt {
   const obs = observe(world, from)
   const other = obs.companions.find((c) => c.id === to)
   const name = (id: VillagerId): string => CAST[id].name
@@ -107,6 +138,7 @@ export function conversationPrompt(world: WorldState, from: VillagerId, to: Vill
     (other
       ? ` They carry ${other.inventory.food} food and look ${other.food < 35 ? 'hungry' : 'well'}.`
       : '') +
+    occasionLine(occasion, name(to)) +
     `\nWhat do you say to ${name(to)}?`
   return { system, user }
 }

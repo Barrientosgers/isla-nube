@@ -212,7 +212,7 @@ describe('conversations and diaries', () => {
     at(world, 2, 8)
     co.afterHour(world, [talk('mei', 'tavi', world.tick)])
     await co.idle()
-    at(world, 2, 20)
+    at(world, 2, 21)
     co.beforeHour(world)
     expect(world.log.some((e) => e.type === 'said')).toBe(false)
   })
@@ -423,6 +423,48 @@ describe('rationing talk', () => {
     co.afterHour(world, [talk('mei', 'tavi', 1), talk('coco', 'mei', 1), talk('tavi', 'coco', 1)])
     await co.idle()
     expect(f.stats().calls).toBe(3)
+  })
+})
+
+describe('speaking at trades and performances', () => {
+  const trade = (from: VillagerId, to: VillagerId): LogEntry => ({
+    tick: 1,
+    type: 'trade',
+    from,
+    to,
+    give: { food: 2 },
+    get: { shells: 3 },
+  })
+  const show = (by: VillagerId, audience: VillagerId[]): LogEntry => ({
+    tick: 1,
+    type: 'performance',
+    by,
+    audience,
+    festival: false,
+  })
+
+  async function saidAfter(entry: LogEntry) {
+    const world = createWorld(1)
+    const f = fakeClient()
+    const co = await readyCo(f.client)
+    at(world, 2, 12)
+    co.afterHour(world, [entry])
+    await co.idle()
+    at(world, 2, 13)
+    co.beforeHour(world)
+    return world.log.flatMap((e) => (e.type === 'said' ? [`${e.from}>${e.to}`] : []))
+  }
+
+  it('lets an AI trader speak, whichever side of the trade they are on', async () => {
+    expect(await saidAfter(trade('tavi', 'bruno'))).toStrictEqual(['tavi>bruno'])
+    expect(await saidAfter(trade('bruno', 'mei'))).toStrictEqual(['mei>bruno'])
+    expect(await saidAfter(trade('bruno', 'luma'))).toStrictEqual([])
+  })
+
+  it('lets an AI performer address the audience, or an AI listener reply', async () => {
+    expect(await saidAfter(show('coco', ['bruno', 'mei']))).toStrictEqual(['coco>bruno'])
+    expect(await saidAfter(show('gizmo', ['bruno', 'mei']))).toStrictEqual(['mei>gizmo'])
+    expect(await saidAfter(show('coco', []))).toStrictEqual([])
   })
 })
 

@@ -29,6 +29,19 @@ describe('prompt builders', () => {
     expect(p.user).toContain('Needs (0-100)')
   })
 
+  it('conversation: says what just happened at a trade or a performance', () => {
+    const world = createWorld(5)
+    const trade = conversationPrompt(world, 'tavi', 'mei', {
+      kind: 'trade',
+      gave: { food: 2 },
+      got: { shells: 3 },
+    })
+    expect(trade.user).toContain('you gave 2 food and got 3 shells')
+    const show = conversationPrompt(world, 'coco', 'mei', { kind: 'performance', festival: true })
+    expect(show.user).toContain('leading a festival')
+    expect(conversationPrompt(world, 'coco', 'mei').user).not.toContain('festival')
+  })
+
   it('plan: lists every focus on the menu and the other five villagers', () => {
     const world = createWorld(5)
     const p = planPrompt(world, 'coco')

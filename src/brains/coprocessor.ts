@@ -38,6 +38,7 @@ import {
   parseReflection,
   planPrompt,
   reflectionPrompt,
+  type Occasion,
   type Prompt,
 } from './prompts.ts'
 
@@ -114,8 +115,11 @@ export interface CallRecord {
 }
 
 const MAX_CALL_LOG = 200
-/** A spoken line older than this many hours no longer fits the moment. */
-const TALK_STALE_HOURS = 6
+/**
+ * A spoken line older than this many hours no longer fits the moment. At 1x an island hour
+ * is one second, and a measured run refused every line at 6 hours, so this is 12.
+ */
+const TALK_STALE_HOURS = 12
 /** Diary entries are written around bedtime. */
 const REFLECT_FROM_HOUR = 21
 /**
@@ -135,6 +139,13 @@ const TALK_COOLDOWN_HOURS = 3
  * be written the next day, so talk is ahead of diaries.
  */
 const PRIORITY: Record<JobKind, number> = { plan: 0, talk: 1, reflect: 2 }
+
+/** A moment at which an AI villager has something to say. */
+interface Speech {
+  speaker: VillagerId
+  to: VillagerId
+  occasion: Occasion
+}
 
 interface Job {
   kind: JobKind
@@ -296,28 +307,64 @@ export class Coprocessor {
     this.pump()
   }
 
-  /** Call after each hour with that hour's log entries: AI villagers who just talked get words. */
+  /**
+   * Call after each hour with that hour's log entries: AI villagers who just chatted, traded
+   * or performed get words. Chats alone were too rare (3 in 6 measured island days).
+   */
   afterHour(world: WorldState, entries: readonly LogEntry[]): void {
     if (this.state !== 'ready') return
     const asked = new Set<string>()
     for (const e of entries) {
-      if (e.type !== 'action' || e.action.type !== 'talk') continue
-      if (!this.options.villagers.includes(e.villager)) continue
+      const speech = this.speechIn(e)
+      if (!speech) continue
       if (this.talksToday >= this.options.talksPerDay) break
-      const to = e.action.with
-      const last = this.lastTalkAsk[e.villager]
+      const { speaker, to, occasion } = speech
+      const last = this.lastTalkAsk[speaker]
       if (last !== undefined && world.tick - last < TALK_COOLDOWN_HOURS) continue
-      const key = `${e.villager}>${to}`
+      const key = `${speaker}>${to}`
       if (asked.has(key)) continue
       asked.add(key)
-      this.lastTalkAsk[e.villager] = world.tick
+      this.lastTalkAsk[speaker] = world.tick
       this.talksToday++
-      this.enqueue('talk', e.villager, to, world, conversationPrompt(world, e.villager, to))
+      this.enqueue('talk', speaker, to, world, conversationPrompt(world, speaker, to, occasion))
     }
     this.pump()
   }
 
   // --- Internals ---------------------------------------------------------------
+
+  /** Who, if anyone, among the AI villagers would speak at this moment, and to whom. */
+  private speechIn(e: LogEntry): Speech | null {
+    const thinks = (id: VillagerId) => this.options.villagers.includes(id)
+    if (e.type === 'action' && e.action.type === 'talk') {
+      if (!thinks(e.villager)) return null
+      return { speaker: e.villager, to: e.action.with, occasion: { kind: 'chat' } }
+    }
+    if (e.type === 'trade') {
+      if (thinks(e.from))
+        return {
+          speaker: e.from,
+          to: e.to,
+          occasion: { kind: 'trade', gave: e.give, got: e.get },
+        }
+      if (thinks(e.to))
+        return {
+          speaker: e.to,
+          to: e.from,
+          occasion: { kind: 'trade', gave: e.get, got: e.give },
+        }
+      return null
+    }
+    if (e.type === 'performance') {
+      const occasion: Occasion = { kind: 'performance', festival: e.festival }
+      const listener = e.audience[0]
+      if (thinks(e.by)) return listener ? { speaker: e.by, to: listener, occasion } : null
+      // Someone else is playing: an AI listener may say something to them.
+      const fan = e.audience.find(thinks)
+      return fan ? { speaker: fan, to: e.by, occasion: { kind: 'chat' } } : null
+    }
+    return null
+  }
 
   private names(): string {
     const names = this.options.villagers.map((id) => CAST[id].name)
