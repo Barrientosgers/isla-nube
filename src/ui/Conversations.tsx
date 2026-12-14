@@ -1,10 +1,10 @@
-import { clockAt, type LogEntry } from '../engine/index.ts'
+import { clockAt, type LogEntry, type Translator } from '../engine/index.ts'
 import { VILLAGER_LOOKS } from '../render/palette.ts'
-import { buildFeed } from '../sim/conversations.ts'
+import { buildFeed, FEED_SIZE } from '../sim/conversations.ts'
 
 /** Who is spending time with whom, newest first. */
-export function Conversations({ log }: { log: LogEntry[] }) {
-  const feed = buildFeed(log)
+export function Conversations({ log, island }: { log: LogEntry[]; island: Translator | null }) {
+  const feed = buildFeed(log, FEED_SIZE, island)
 
   return (
     <section className="feed" aria-labelledby="feed-title">
@@ -38,8 +38,9 @@ export function Conversations({ log }: { log: LogEntry[] }) {
         </ol>
       )}
       <p className="muted">
-        Villagers using simple rules have no words, so their chats are summaries. Quoted lines come
-        from villagers thinking with the local AI model.
+        {island
+          ? 'Quoted lines are in the island’s language. In brackets is what the Translator has worked out, with “?” for words it cannot read yet.'
+          : 'Villagers using simple rules have no words, so their chats are summaries. Quoted lines come from villagers thinking with the local AI model.'}
       </p>
     </section>
   )

@@ -17,6 +17,7 @@ import {
   type VisitorLook,
 } from '../engine/index.ts'
 import type { SimulationController } from '../sim/controller.ts'
+import { gloss, glossary } from '../sim/words.ts'
 import { actionLabel, lastResult, whoIsHere, workHere } from '../sim/newcomer.ts'
 import { useSimulation } from './useSimulation.ts'
 
@@ -139,6 +140,9 @@ function Talk({ controller, here }: { controller: SimulationController; here: Vi
   const to = here.includes(chosen) ? chosen : here[0]
   const lines = visitorTalk(controller.world).slice(-LINES)
   const name = controller.world.visitor?.name ?? 'You'
+  // A newcomer does not speak the language: they read what the Translator can.
+  const { language, translator } = controller.world
+  const known = language.on ? glossary(translator) : null
 
   const say = (words: string) => {
     if (!to || !words.trim()) return
@@ -195,7 +199,13 @@ function Talk({ controller, here }: { controller: SimulationController; here: Vi
                 Day {clockAt(line.tick).day} ·{' '}
                 {line.mine ? `${name} to ${CAST[line.with].name}` : CAST[line.with].name}
               </span>
-              “{line.text}”
+              {known && line.island ? (
+                <>
+                  “{line.island}” <span className="muted">({gloss(line.island, known)})</span>
+                </>
+              ) : (
+                <>“{line.text}”</>
+              )}
             </li>
           ))}
         </ol>

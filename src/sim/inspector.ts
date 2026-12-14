@@ -88,7 +88,14 @@ const goods = (inventory: Partial<Inventory>): string =>
     .join(' and ')
 
 /** What this entry means for villager `id`, in a short line, or null if it is not about them. */
-function lineFor(entry: LogEntry, id: VillagerId, newcomer = 'the newcomer'): string | null {
+function lineFor(
+  entry: LogEntry,
+  id: VillagerId,
+  newcomer = 'the newcomer',
+  island = false,
+): string | null {
+  // While the island language is on, what they say is shown as they said it.
+  const words = (e: { text: string; island?: string }) => (island && e.island) || e.text
   switch (entry.type) {
     case 'action': {
       if (entry.villager !== id) return null
@@ -142,7 +149,7 @@ function lineFor(entry: LogEntry, id: VillagerId, newcomer = 'the newcomer'): st
     case 'visitor-said':
       return entry.to === id ? `${newcomer} says: \u201c${entry.text}\u201d` : null
     case 'visitor-answered':
-      return entry.villager === id ? `Says to ${newcomer}: \u201c${entry.text}\u201d` : null
+      return entry.villager === id ? `Says to ${newcomer}: \u201c${words(entry)}\u201d` : null
     case 'visitor-traded':
       return entry.with === id
         ? `Gets ${goods(entry.give)} from ${newcomer} for ${goods(entry.get)}`
@@ -160,9 +167,13 @@ function lineFor(entry: LogEntry, id: VillagerId, newcomer = 'the newcomer'): st
       if (entry.about) line += `, thinks less of ${name(entry.about)}`
       return entry.told ? `${line}, tells ${name(entry.told)}` : `${line}, keeps it quiet`
     }
+    case 'spoke':
+      if (!island) return null
+      if (entry.from === id) return `Says to ${name(entry.to)}: \u201c${entry.island}\u201d`
+      return entry.to === id ? `${name(entry.from)} says: \u201c${entry.island}\u201d` : null
     case 'said':
-      if (entry.from === id) return `Says to ${name(entry.to)}: \u201c${entry.text}\u201d`
-      return entry.to === id ? `${name(entry.from)} says: \u201c${entry.text}\u201d` : null
+      if (entry.from === id) return `Says to ${name(entry.to)}: \u201c${words(entry)}\u201d`
+      return entry.to === id ? `${name(entry.from)} says: \u201c${words(entry)}\u201d` : null
     case 'arrived':
       return entry.villager === id ? `Arrives at ${PLACES[entry.place].name}` : null
     case 'collapsed':
@@ -192,11 +203,16 @@ function lineFor(entry: LogEntry, id: VillagerId, newcomer = 'the newcomer'): st
 }
 
 /** The newest lines first, with identical lines in a row folded together. */
-function recentLines(log: LogEntry[], id: VillagerId, newcomer?: string): RecentLine[] {
+function recentLines(
+  log: LogEntry[],
+  id: VillagerId,
+  newcomer: string | undefined,
+  island: boolean,
+): RecentLine[] {
   const lines: RecentLine[] = []
   for (let i = log.length - 1; i >= Math.max(0, log.length - LOOKBACK_ENTRIES); i--) {
     const entry = log[i]!
-    const text = lineFor(entry, id, newcomer)
+    const text = lineFor(entry, id, newcomer, island)
     if (!text) continue
     const last = lines.at(-1)
     if (last && last.text === text) last.count++
@@ -329,7 +345,7 @@ export function inspect(world: WorldState, id: VillagerId, thought: string | nul
     hasHome: v.homeId !== null,
     faith: world.faith.lastActTick === null ? null : Math.round(world.faith.levels[id]),
     thought,
-    recent: recentLines(world.log, id, world.visitor?.name),
+    recent: recentLines(world.log, id, world.visitor?.name, world.language.on),
     newcomer: aboutNewcomer(world, id),
     plan: planSentence(world, id),
     diary: world.minds[id].memories

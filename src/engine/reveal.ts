@@ -11,6 +11,7 @@ import { VILLAGER_IDS, type VillagerId } from './cast.ts'
 import { OBEY_FAITH } from './commandments.ts'
 import { record } from './log.ts'
 import { feel, PRAY_FAITH } from './miracles.ts'
+import { translate } from './speech.ts'
 import { SUSPECTS } from './suspicion.ts'
 import type { VisitorResult } from './visitor.ts'
 import type { WorldState } from './world.ts'
@@ -78,7 +79,8 @@ export function revealVisitor(world: WorldState): VisitorResult {
     const reaction = reactionOf(world, id)
     feel(world, id, FAITH_FROM_REVEAL[reaction])
     const text = reaction === 'puzzled' ? PUZZLED : LINES[id][reaction]
-    record(world, { type: 'visitor-answered', villager: id, text }, true)
+    const spoken = translate(world, id, null, text)
+    record(world, { type: 'visitor-answered', villager: id, text, ...spoken }, true)
   }
   if (world.faith.lastActTick !== null) world.faith.lastActTick = world.tick
   world.revelation = { tick: world.tick, name: v.name }

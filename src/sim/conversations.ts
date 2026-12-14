@@ -19,7 +19,9 @@ import {
   type LogEntry,
   type PlaceId,
   type VillagerId,
+  type Translator,
 } from '../engine/index.ts'
+import { gloss, glossary } from './words.ts'
 
 export const FEED_SIZE = 40
 /** Chats between the same two within this many hours are shown as one item. */
@@ -57,7 +59,15 @@ const pairKey = (a: VillagerId, b: VillagerId) => [a, b].toSorted().join('+')
 const at = (place: PlaceId | undefined) => (place ? ` at ${PLACES[place].name}` : '')
 
 /** The most recent `limit` items, newest first. */
-export function buildFeed(log: LogEntry[], limit = FEED_SIZE): FeedItem[] {
+export function buildFeed(
+  log: LogEntry[],
+  limit = FEED_SIZE,
+  /** Set while the island language is on: lines are shown in island words. */
+  island: Translator | null = null,
+): FeedItem[] {
+  const known = island ? glossary(island) : null
+  const quote = (text: string, words: string | undefined) =>
+    known && words ? `\u201c${words}\u201d (${gloss(words, known)})` : `\u201c${text}\u201d`
   const items: FeedItem[] = []
   const where = new Map<VillagerId, PlaceId>()
   const lastChat = new Map<string, FeedItem>()
@@ -95,6 +105,19 @@ export function buildFeed(log: LogEntry[], limit = FEED_SIZE): FeedItem[] {
         return
       }
 
+      case 'spoke':
+        // Villagers on rules have words only in the island's language.
+        if (!known) return
+        items.push({
+          id: index,
+          kind: 'said',
+          tick: entry.tick,
+          people: [entry.from, entry.to],
+          text: `${name(entry.from)} to ${name(entry.to)}: ${quote('', entry.island)}`,
+          count: 1,
+        })
+        return
+
       case 'said':
         // Real words from an AI villager (Phase 5), shown as a quote.
         items.push({
@@ -102,7 +125,7 @@ export function buildFeed(log: LogEntry[], limit = FEED_SIZE): FeedItem[] {
           kind: 'said',
           tick: entry.tick,
           people: [entry.from, entry.to],
-          text: `${name(entry.from)} to ${name(entry.to)}: \u201c${entry.text}\u201d`,
+          text: `${name(entry.from)} to ${name(entry.to)}: ${quote(entry.text, entry.island)}`,
           count: 1,
         })
         return
@@ -121,7 +144,7 @@ export function buildFeed(log: LogEntry[], limit = FEED_SIZE): FeedItem[] {
           kind: 'said',
           tick: entry.tick,
           people: [who],
-          text: `${speaker}: \u201c${entry.text}\u201d`,
+          text: `${speaker}: ${quote(entry.text, mine ? undefined : entry.island)}`,
           count: 1,
         })
         return

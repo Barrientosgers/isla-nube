@@ -14,6 +14,7 @@ import { RelationshipWeb } from './ui/RelationshipWeb.tsx'
 import { Tabs, type TabDef } from './ui/Tabs.tsx'
 import { Ticker } from './ui/Ticker.tsx'
 import { Times } from './ui/Times.tsx'
+import { Words } from './ui/Words.tsx'
 import { startUp, type StartUp } from './ui/start-up.ts'
 import { useAutosave } from './ui/useAutosave.ts'
 import { useSimulation } from './ui/useSimulation.ts'
@@ -30,6 +31,7 @@ const TABS = [
   { id: 'villagers', label: 'Villagers' },
   { id: 'happenings', label: 'Happenings' },
   { id: 'conversations', label: 'Chats' },
+  { id: 'words', label: 'Words' },
   { id: 'times', label: 'Times' },
   { id: 'web', label: 'Web' },
   { id: 'history', label: 'History' },
@@ -127,7 +129,13 @@ function Island({ started }: { started: StartUp }) {
         <Tabs tabs={TABS} active={tab} onChange={setTab} label="Island dashboards">
           {tab === 'villagers' && <Inspector controller={controller} snapshot={snapshot} />}
           {tab === 'happenings' && <Ticker snapshot={snapshot} />}
-          {tab === 'conversations' && <Conversations log={controller.world.log} />}
+          {tab === 'conversations' && (
+            <Conversations
+              log={controller.world.log}
+              island={snapshot.language ? controller.world.translator : null}
+            />
+          )}
+          {tab === 'words' && <Words controller={controller} snapshot={snapshot} />}
           {tab === 'times' && <Times log={controller.world.log} tick={snapshot.tick} />}
           {tab === 'web' && (
             <RelationshipWeb

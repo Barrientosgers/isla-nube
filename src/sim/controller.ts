@@ -26,6 +26,7 @@ import {
   arriveVisitor,
   isVisitorFree,
   leaveVisitor,
+  setLanguage,
   revealVisitor,
   sayToVillager,
   answerVisitor,
@@ -116,6 +117,8 @@ export interface Snapshot {
   holding: boolean
   /** The villager whose answer to the owner is on its way. */
   replying: VillagerId | null
+  /** Whether the villagers are speaking their own language. */
+  language: boolean
 }
 
 export class SimulationController {
@@ -290,6 +293,12 @@ export class SimulationController {
     this.actAsOwner((world) => leaveVisitor(world).ok)
   }
 
+  /** Turn the island's own language on or off. Anyone may; it is not an owner action. */
+  setLanguage(on: boolean): void {
+    setLanguage(this.world, on)
+    this.hoursPassed()
+  }
+
   /** Tell the island who the newcomer really is. It cannot be undone. */
   reveal(): void {
     this.actAsOwner((world) => revealVisitor(world).ok)
@@ -401,6 +410,7 @@ export class SimulationController {
       const text = whisperThought(entry)
       this.thoughts[entry.villager] = { text, atMs: this.elapsedMs, held: true }
     }
+    this.showSpeech([...settled, ...entries])
     this.tellHappenings([...settled, ...entries])
   }
 
@@ -414,12 +424,23 @@ export class SimulationController {
     const before = this.world.log.length
     if (!act(this.world)) return false
     // A villager who speaks up about the newcomer says it on the map too.
-    for (const e of this.world.log.slice(before))
-      if (e.type === 'visitor-answered')
-        this.thoughts[e.villager] = { text: e.text, atMs: this.elapsedMs, held: true }
+    this.showSpeech(this.world.log.slice(before))
     this.tellHappenings(this.world.log.slice(before))
     this.hoursPassed()
     return true
+  }
+
+  /** Put what was said aloud into bubbles: island words while the language is on. */
+  private showSpeech(entries: readonly LogEntry[]): void {
+    const on = this.world.language.on
+    const show = (id: VillagerId, text: string) => {
+      this.thoughts[id] = { text, atMs: this.elapsedMs, held: true }
+    }
+    for (const e of entries) {
+      if (e.type === 'visitor-answered') show(e.villager, (on && e.island) || e.text)
+      else if (on && e.type === 'spoke') show(e.from, e.island)
+      else if (on && e.type === 'said' && e.island) show(e.from, e.island)
+    }
   }
 
   private tellHappenings(entries: readonly LogEntry[]): void {
@@ -447,6 +468,7 @@ export class SimulationController {
       choice: this.choice,
       holding: this.holding,
       replying: this.replying,
+      language: this.world.language.on,
     }
     for (const listener of this.listeners) listener()
   }

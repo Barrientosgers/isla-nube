@@ -24,6 +24,7 @@ import {
 } from './actions.ts'
 import { VILLAGER_IDS, type VillagerId } from './cast.ts'
 import { expireEvents, isEventActive, rollDailyEvent } from './events.ts'
+import { coinFromEvents } from './language.ts'
 import { record, type LogEntry } from './log.ts'
 import { fadeFaith, offerPrayers, PRAYER_HOUR } from './miracles.ts'
 import { applyNeeds, checkCollapse, updateFire } from './needs.ts'
@@ -31,6 +32,7 @@ import { checkProphecies } from './prophecies.ts'
 import { PLACES, PLACE_IDS } from './places.ts'
 import { fadeSuspicion } from './suspicion.ts'
 import { randInt } from './rng.ts'
+import { speakFromEvents } from './speech.ts'
 import { clockAt, type Season } from './time.ts'
 import { passVisitorHour, resolveVisitorAction } from './visitor.ts'
 import { isAvailable, type WorldState } from './world.ts'
@@ -55,6 +57,7 @@ export function step(
   options: StepOptions = {},
 ): LogEntry[] {
   const firstNew = world.log.length
+  const startTick = world.tick
   const clock = clockAt(world.tick)
 
   const ctx: TickContext = {
@@ -104,6 +107,8 @@ export function step(
   if (next.hour === 0) startNewDay(world, next.day, next.season, options.randomEvents ?? true)
 
   checkProphecies(world)
+  coinFromEvents(world, startTick)
+  speakFromEvents(world, world.log.slice(firstNew))
 
   return world.log.slice(firstNew)
 }
