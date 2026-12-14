@@ -395,14 +395,18 @@ user has reviewed and approved the changes.
     116 calls, none failed, 2 spoken lines refused as too late; median 2.7 s (1.5 to 5.6 s),
     replies 2.8 s (1.5 to 5.1 s); swap grew from 7.9 to 11.0 GB. After 4 miracles, 4 villagers
     were wondering and none suspected.
-- Phase 9 (branch `phase-9-language`):
-  1. In progress: docs (this section and the language decisions).
-  2. Engine: words, coining and change; save format 6.
-  3. Villagers speak it, with and without Local AI.
-  4. The Translator.
-  5. The switch, bubbles, conversations and a dictionary tab.
-  6. Measured run and Chrome check.
-  7. Docs and PR #9.
+- Phase 9: built on branch `phase-9-language` (PR #9). Each island has its own words, villagers
+  speak them with and without Local AI, a Translator learns them by listening, and a Words tab
+  holds the switch and the dictionary. Save format 6.
+  - About 50 meanings. A word wears shorter every 25 uses, down to 3 letters.
+  - The Translator keeps running counts in `world.translator`, so trimmed log lines are not
+    forgotten. A test deletes the dictionary and gets the same readings.
+  - Measured with rules only (8 islands): 118 of 141 guesses right after 7 days (84%), 160 of
+    185 after 28 days (86%).
+  - Measured with Local AI (seed 42, 0.5x, 6 island days, 8 GB M2): 14 of 15 guesses right on
+    27 words; 61 of the 76 lines came from rules, 15 from the model. 96 calls, median 3.1 s
+    (up to 5.5 s); 16 diaries arrived too late, 3 spoken lines were too late and 2 calls were
+    dropped from a full queue.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
@@ -433,6 +437,14 @@ user has reviewed and approved the changes.
   - Replay export must also rename or remove the newcomer (`world.visitor`,
     `world.revelation` and their log entries), and allow for goods they gave or traded, which
     stay with villagers and are not marked.
+  - Island lines have no grammar, and meanings the code does not recognise are dropped, so a
+    model's sentence can shrink to one word.
+  - The Translator solves most words within the first week, which leaves little mystery after.
+  - At 0.5x the model has little room to spare: when calls took a median 3.1 s, 16 diaries
+    were thrown away as too late. The language adds no calls, so memory pressure is the
+    suspected cause, not proven.
+  - Replay export must also decide about `world.translator` and the words for the Creator,
+    prayer and miracles, which show that someone played god.
   - The log viewer covers model calls only and clears on reload. A viewer for every thought and
     action is not built.
   - On an 8 GB Mac, Local AI can slow badly when swap is nearly full (measured: calls up to

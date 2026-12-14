@@ -8,12 +8,12 @@ and build an economy, laws and a culture. You can watch, play god, or join them 
 
 **Live:** https://barrientosgers.github.io/isla-nube/ (runs in your browser, free, no AI calls)
 
-**Status:** in development. Phases 0-8 are done: the world engine, the island on screen, saves
+**Status:** in development. Phases 0-9 are done: the world engine, the island on screen, saves
 and "While you were away", the dashboards, villagers that talk, plan and keep diaries through a
-local AI model, whispers, god mode with miracles, prayers and a church, and living undercover as
-a newcomer until you choose to reveal yourself. The AI, god mode and the newcomer are for the
-owner's local build only. A full README with a demo, the cast, architecture and findings is
-coming.
+local AI model, whispers, god mode, living undercover as a newcomer, and a secret island language
+with a Translator that learns it by listening. Turn the language on in the Words tab. The AI, god
+mode and the newcomer are for the owner's local build only. A full README with a demo, the cast,
+architecture and findings is coming.
 
 ## Free by design
 
