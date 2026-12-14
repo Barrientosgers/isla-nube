@@ -252,6 +252,8 @@ export interface TalkLine {
   /** True for the owner's own words. */
   mine: boolean
   text: string
+  /** The same line in island words, if the language was on. */
+  island?: string
 }
 
 /** What the visitor and the villagers have said to each other, oldest first. */
@@ -263,7 +265,7 @@ export function visitorTalk(world: WorldState, only?: VillagerId): TalkLine[] {
     if (e.type === 'visitor-said')
       lines.push({ tick: e.tick, with: e.to, mine: true, text: e.text })
     else if (e.type === 'visitor-answered')
-      lines.push({ tick: e.tick, with: e.villager, mine: false, text: e.text })
+      lines.push({ tick: e.tick, with: e.villager, mine: false, text: e.text, island: e.island })
   }
   return only ? lines.filter((line) => line.with === only) : lines
 }

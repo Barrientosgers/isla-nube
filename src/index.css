@@ -775,6 +775,30 @@ input {
   height: 0.6rem;
 }
 
+.words h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  color: var(--text-strong);
+}
+
+.words table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.words th,
+.words td {
+  padding: 0.2rem 0.3rem;
+  border-bottom: 1px solid #263150;
+  text-align: left;
+  font-weight: normal;
+}
+
+.words thead th {
+  color: var(--muted);
+}
+
 @media (max-width: 860px) {
   .app {
     height: auto;
