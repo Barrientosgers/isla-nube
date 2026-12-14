@@ -47,6 +47,7 @@ import {
 import { positionOf, visitorPosition, type Point } from '../render/layout.ts'
 import type { Mood } from '../brains/prompts.ts'
 import { describe, whisperThought } from './happenings.ts'
+import type { IslandView } from './view.ts'
 
 /** A fresh random seed for a new island (UI only; the engine never uses Math.random). */
 export const randomSeed = () => Math.floor(Math.random() * 1_000_000) + 1
@@ -121,7 +122,7 @@ export interface Snapshot {
   language: boolean
 }
 
-export class SimulationController {
+export class SimulationController implements IslandView {
   world!: WorldState
   /** Villager positions (map units) before the last step, for interpolation. */
   previous!: Record<VillagerId, Point>

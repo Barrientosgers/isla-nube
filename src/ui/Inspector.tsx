@@ -1,10 +1,11 @@
 import { CAST, VILLAGER_IDS, clockAt, type Needs, type VillagerId } from '../engine/index.ts'
 import { VILLAGER_LOOKS } from '../render/palette.ts'
-import type { SimulationController, Snapshot } from '../sim/controller.ts'
+import type { Snapshot } from '../sim/controller.ts'
 import { inspect } from '../sim/inspector.ts'
+import type { IslandView } from '../sim/view.ts'
 
 interface Props {
-  controller: SimulationController
+  island: IslandView
   snapshot: Snapshot
 }
 
@@ -18,10 +19,10 @@ const NEED_LABELS: Record<keyof Needs, string> = {
 const sign = (n: number) => (n > 0 ? `+${n}` : String(n))
 
 /** Pick a villager (here or by clicking the map) to see how they are doing and why. */
-export function Inspector({ controller, snapshot }: Props) {
+export function Inspector({ island, snapshot }: Props) {
   const selected = snapshot.selected
   const view = selected
-    ? inspect(controller.world, selected, controller.thoughts[selected]?.text ?? null)
+    ? inspect(island.world, selected, island.thoughts[selected]?.text ?? null)
     : null
 
   return (
@@ -33,7 +34,7 @@ export function Inspector({ controller, snapshot }: Props) {
             key={id}
             type="button"
             aria-pressed={selected === id}
-            onClick={() => controller.select(selected === id ? null : id)}
+            onClick={() => island.select(selected === id ? null : id)}
           >
             <span className="dot" style={{ background: VILLAGER_LOOKS[id].body }} aria-hidden />
             {CAST[id].name}

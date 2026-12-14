@@ -2,10 +2,10 @@ import { useEffect, useRef, type MouseEvent } from 'react'
 import { fitMap, lerpPoint, positionOf, toMap, villagerAt, type Point } from '../render/layout.ts'
 import { VILLAGER_IDS, type VillagerId } from '../engine/index.ts'
 import { render } from '../render/renderer.ts'
-import type { SimulationController } from '../sim/controller.ts'
+import type { IslandView } from '../sim/view.ts'
 
 interface Props {
-  controller: SimulationController
+  controller: IslandView
 }
 
 /**

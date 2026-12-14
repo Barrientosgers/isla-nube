@@ -39,6 +39,10 @@ body {
     'controls side';
 }
 
+.app[hidden] {
+  display: none;
+}
+
 .status-bar {
   grid-area: status;
   display: flex;
@@ -797,6 +801,26 @@ input {
 
 .words thead th {
   color: var(--muted);
+}
+
+.timeline {
+  flex: 1 0 100%;
+  display: flex;
+}
+
+.timeline input {
+  width: 100%;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (max-width: 860px) {
