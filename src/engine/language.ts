@@ -121,6 +121,8 @@ function canName(world: WorldState, concept: Concept): boolean {
   return !SACRED.includes(concept) || world.faith.lastActTick !== null || world.revelation !== null
 }
 
+export const isSacredWord = (concept: Concept): boolean => SACRED.includes(concept)
+
 /** The current word for a meaning, coined now if there is none. Null if not yet possible. */
 export function coin(world: WorldState, concept: Concept): string | null {
   const known = world.language.words[concept]

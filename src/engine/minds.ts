@@ -18,6 +18,7 @@
  */
 
 import { VILLAGER_IDS, type VillagerId } from './cast.ts'
+import { translate } from './speech.ts'
 import { record } from './log.ts'
 import { clockAt, HOURS_PER_DAY } from './time.ts'
 import { adjustRelationship, type WorldState } from './world.ts'
@@ -227,7 +228,8 @@ export function recordSaid(
   const text = cleanText(raw, MAX_SAID)
   if (!text) return { ok: false, reason: 'nothing was said' }
 
-  record(world, { type: 'said', from, to, text }, swayedByOwner(world, from))
+  const spoken = translate(world, from, to, text)
+  record(world, { type: 'said', from, to, text, ...spoken }, swayedByOwner(world, from))
   return { ok: true }
 }
 

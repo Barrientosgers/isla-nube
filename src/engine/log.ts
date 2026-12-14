@@ -62,7 +62,17 @@ export type LogEvent =
   | { type: 'invention'; by: VillagerId; invention: InventionId }
   | { type: 'explosion'; by: VillagerId }
   | { type: 'planned'; villager: VillagerId; focus: Focus; target: VillagerId | null; why: string }
-  | { type: 'said'; from: VillagerId; to: VillagerId; text: string }
+  // `island` and `context` are set only while the island language is on. The
+  // Translator may read them, never `text`.
+  | {
+      type: 'said'
+      from: VillagerId
+      to: VillagerId
+      text: string
+      island?: string
+      context?: Concept[]
+    }
+  | { type: 'spoke'; from: VillagerId; to: VillagerId; island: string; context: Concept[] }
   | { type: 'reflected'; villager: VillagerId; text: string }
   | { type: 'miracle'; miracle: MiracleKind }
   | { type: 'prayed'; villager: VillagerId; need: PrayerNeed }
@@ -84,7 +94,13 @@ export type LogEvent =
   | { type: 'word-changed'; concept: Concept; from: string; to: string }
   | { type: 'suspected'; villager: VillagerId; level: 'wondering' | 'suspects'; name: string }
   | { type: 'visitor-said'; to: VillagerId; text: string }
-  | { type: 'visitor-answered'; villager: VillagerId; text: string }
+  | {
+      type: 'visitor-answered'
+      villager: VillagerId
+      text: string
+      island?: string
+      context?: Concept[]
+    }
   | {
       type: 'visitor-action'
       action: Action

@@ -32,6 +32,7 @@ import { checkProphecies } from './prophecies.ts'
 import { PLACES, PLACE_IDS } from './places.ts'
 import { fadeSuspicion } from './suspicion.ts'
 import { randInt } from './rng.ts'
+import { speakFromEvents } from './speech.ts'
 import { clockAt, type Season } from './time.ts'
 import { passVisitorHour, resolveVisitorAction } from './visitor.ts'
 import { isAvailable, type WorldState } from './world.ts'
@@ -107,6 +108,7 @@ export function step(
 
   checkProphecies(world)
   coinFromEvents(world, startTick)
+  speakFromEvents(world, world.log.slice(firstNew))
 
   return world.log.slice(firstNew)
 }

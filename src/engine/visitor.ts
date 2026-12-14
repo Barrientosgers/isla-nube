@@ -24,6 +24,7 @@ import { record } from './log.ts'
 import { cleanText, isVillagerId, MAX_SAID } from './minds.ts'
 import { changeNeeds, collapseCause, collapseBody } from './needs.ts'
 import { travelHours } from './places.ts'
+import { translate } from './speech.ts'
 import { HOUSE_CAPACITY } from './structures.ts'
 import type { Clock } from './time.ts'
 import { emptyInventory, type Inventory } from './resources.ts'
@@ -240,7 +241,8 @@ export function answerVisitor(world: WorldState, from: VillagerId, raw: unknown)
   if (!world.visitor) return { ok: false, reason: 'you are not on the island' }
   const text = cleanText(raw, MAX_SAID)
   if (!text) return { ok: false, reason: 'nothing was said' }
-  record(world, { type: 'visitor-answered', villager: from, text }, true)
+  const spoken = translate(world, from, null, text)
+  record(world, { type: 'visitor-answered', villager: from, text, ...spoken }, true)
   return { ok: true }
 }
 

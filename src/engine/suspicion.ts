@@ -10,6 +10,7 @@
 import { VILLAGER_IDS, type VillagerId } from './cast.ts'
 import { record } from './log.ts'
 import type { MiracleKind } from './miracles.ts'
+import { translate } from './speech.ts'
 import { HOURS_PER_DAY } from './time.ts'
 import { clamp, isAvailable, type WorldState } from './world.ts'
 
@@ -66,7 +67,9 @@ export function noticeMiracle(world: WorldState, miracle: MiracleKind): void {
     v.noticedTick = world.tick
     if (before < SUSPECTS && after >= SUSPECTS) {
       record(world, { type: 'suspected', villager: id, level: 'suspects', name: v.name }, true)
-      record(world, { type: 'visitor-answered', villager: id, text: SAY_SO[id] }, true)
+      const text = SAY_SO[id]
+      const spoken = translate(world, id, null, text)
+      record(world, { type: 'visitor-answered', villager: id, text, ...spoken }, true)
     } else if (before < WONDERING && after >= WONDERING) {
       record(world, { type: 'suspected', villager: id, level: 'wondering', name: v.name }, true)
     }
