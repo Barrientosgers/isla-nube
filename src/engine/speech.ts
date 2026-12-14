@@ -15,6 +15,7 @@ import { CONCEPTS, isSacredWord, useWord, type Concept } from './language.ts'
 import { record, type LogEntry } from './log.ts'
 import type { PlaceId } from './places.ts'
 import { HOURS_PER_DAY } from './time.ts'
+import { hear } from './translator.ts'
 import { isAvailable, type WorldState } from './world.ts'
 
 export const MAX_WORDS = 6
@@ -166,6 +167,8 @@ export function putIntoWords(
   const words = meaning.flatMap((concept) => useWord(world, concept) ?? [])
   if (words.length === 0) return null
   const line = words.join(' ')
+  // Every line put into words is said aloud, so the Translator hears it.
+  hear(world.translator, line, context)
   return { island: line[0].toUpperCase() + line.slice(1) + end, context }
 }
 

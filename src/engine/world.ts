@@ -16,6 +16,7 @@ import type { LogEntry } from './log.ts'
 import { emptyMinds, type Minds } from './minds.ts'
 import { emptyFaith, type Faith } from './miracles.ts'
 import { PLACES, PLACE_IDS, type PlaceId } from './places.ts'
+import { emptyTranslator, type Translator } from './translator.ts'
 import { emptyInventory, type Inventory, type ResourceKind } from './resources.ts'
 import { randInt, seedRng, type RngState } from './rng.ts'
 import { START_HOUR } from './time.ts'
@@ -130,6 +131,8 @@ export interface WorldState {
   revelation: Revelation | null
   /** The island's own words, and whether they are spoken. */
   language: Language
+  /** What the Translator has heard. */
+  translator: Translator
   activeEvents: ActiveEvent[]
   /** Whether the village fire burned this hour. */
   fireLit: boolean
@@ -191,6 +194,7 @@ export function createWorld(seed: number): WorldState {
     visitor: null,
     revelation: null,
     language: emptyLanguage(),
+    translator: emptyTranslator(),
     activeEvents: [],
     fireLit: false,
     milestones: {

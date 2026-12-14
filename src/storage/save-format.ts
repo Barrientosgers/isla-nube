@@ -21,6 +21,7 @@ import {
   diaryDay,
   emptyFaith,
   emptyMinds,
+  emptyTranslator,
   FOCUS_KINDS,
   OBEDIENCE_KINDS,
   PLACE_IDS,
@@ -102,7 +103,7 @@ const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<strin
     ...save,
     version: 6,
     world: isRecord(save.world)
-      ? { ...save.world, version: 6, language: emptyLanguage() }
+      ? { ...save.world, version: 6, language: emptyLanguage(), translator: emptyTranslator() }
       : save.world,
   }),
 }
@@ -216,6 +217,7 @@ function worldProblem(world: unknown): string | null {
   )
     return 'revelation'
   if (!isLanguage(world.language)) return 'language'
+  if (!isTranslator(world.translator)) return 'translator'
 
   if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
   if (!Array.isArray(world.activeEvents) || !world.activeEvents.every(isRecord)) return 'events'
@@ -303,6 +305,20 @@ function isLanguage(value: unknown): boolean {
       word.forms.every((form) => typeof form === 'string' && /^[a-z]{1,12}$/.test(form)) &&
       isInt(word.uses) &&
       isInt(word.coinedTick),
+  )
+}
+
+function isTranslator(value: unknown): boolean {
+  const counts = (c: unknown) => isRecord(c) && Object.values(c).every(isFiniteNumber)
+  if (!isRecord(value) || !isInt(value.lines) || !counts(value.seen) || !isRecord(value.words))
+    return false
+  return Object.values(value.words).every(
+    (heard) =>
+      isRecord(heard) &&
+      isInt(heard.times) &&
+      counts(heard.near) &&
+      Array.isArray(heard.earlier) &&
+      heard.earlier.every((form) => typeof form === 'string'),
   )
 }
 
