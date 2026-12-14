@@ -337,6 +337,21 @@ user has reviewed and approved the changes.
   - Replies to the owner go ahead of diaries in the model's queue. The extra calls are to be
     measured.
 
+- Secret language and Translator (decided at the start of Phase 9):
+  - Code makes the language, not the model: a small model cannot invent one and use it
+    consistently. The meaning of what a villager says is turned into invented words. It works
+    with and without Local AI, and on the public site. No extra model calls.
+  - Each island's words come from its seed, with a random generator separate from the world's,
+    so the island behaves exactly as it would without them.
+  - A word is coined when something first matters (the first storm, the first festival, the
+    Creator once the owner has acted). Words used often get shorter; the older forms are kept.
+  - The Translator never sees the real dictionary. It guesses each word from what was happening
+    when it was said, shows a confidence score and lists what it cannot decode.
+  - "Island language" is a switch per island, off by default, open to visitors too. The
+    Translator learns only while it is on.
+  - The newcomer types in English and hears replies in island words.
+  - Two villages with separate languages stay for later.
+
 ## Progress
 
 - Phases 0-4: done and merged. Live site deployed on every push to `main`. Phase 4 added the
@@ -366,7 +381,7 @@ user has reviewed and approved the changes.
     to 11, church on days 21 to 34, and all 3 houses still built.
   - The angel's model is told only whether the days were quiet, eventful or troubled. Given the
     facts, it got them wrong (it called a storm over while it was still blowing).
-- Phase 8: built on branch `phase-8-undercover` (PR #8). The owner joins as a newcomer who
+- Phase 8: done and merged (PR #8). The owner joins as a newcomer who
   walks, works, eats, gives, trades and talks, villagers grow suspicious of miracles that happen
   around them, and the owner can reveal themselves. Save format 5.
   - The newcomer lives in `world.visitor`, outside the six-villager cast, so faith, goals,
@@ -380,6 +395,14 @@ user has reviewed and approved the changes.
     116 calls, none failed, 2 spoken lines refused as too late; median 2.7 s (1.5 to 5.6 s),
     replies 2.8 s (1.5 to 5.1 s); swap grew from 7.9 to 11.0 GB. After 4 miracles, 4 villagers
     were wondering and none suspected.
+- Phase 9 (branch `phase-9-language`):
+  1. In progress: docs (this section and the language decisions).
+  2. Engine: words, coining and change; save format 6.
+  3. Villagers speak it, with and without Local AI.
+  4. The Translator.
+  5. The switch, bubbles, conversations and a dictionary tab.
+  6. Measured run and Chrome check.
+  7. Docs and PR #9.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
