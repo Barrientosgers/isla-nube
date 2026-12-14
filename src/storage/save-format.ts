@@ -16,6 +16,8 @@ import {
   checkVisitorName,
   COMMAND_KINDS,
   compactLog,
+  CONCEPTS,
+  emptyLanguage,
   diaryDay,
   emptyFaith,
   emptyMinds,
@@ -34,7 +36,7 @@ import {
 } from '../engine/index.ts'
 
 export const SAVE_FORMAT = 'isla-nube-save'
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 6
 
 export interface SaveSettings {
   /** Simulation speed when the island was saved (1 = one island hour per second). */
@@ -93,6 +95,14 @@ const MIGRATIONS: Record<number, (save: Record<string, unknown>) => Record<strin
     version: 5,
     world: isRecord(save.world)
       ? { ...save.world, version: 5, visitor: null, revelation: null }
+      : save.world,
+  }),
+  // Version 6 added the island's language, switched off until someone turns it on.
+  5: (save) => ({
+    ...save,
+    version: 6,
+    world: isRecord(save.world)
+      ? { ...save.world, version: 6, language: emptyLanguage() }
       : save.world,
   }),
 }
@@ -205,6 +215,7 @@ function worldProblem(world: unknown): string | null {
     !(isRecord(revelation) && isInt(revelation.tick) && typeof revelation.name === 'string')
   )
     return 'revelation'
+  if (!isLanguage(world.language)) return 'language'
 
   if (!Array.isArray(world.structures) || !world.structures.every(isStructure)) return 'structures'
   if (!Array.isArray(world.activeEvents) || !world.activeEvents.every(isRecord)) return 'events'
@@ -278,6 +289,20 @@ function isVisitor(value: unknown): boolean {
     isRecord(value.suspicion) &&
     Object.values(value.suspicion).every(isFiniteNumber) &&
     (value.noticedTick === null || isInt(value.noticedTick))
+  )
+}
+
+function isLanguage(value: unknown): boolean {
+  if (!isRecord(value) || typeof value.on !== 'boolean' || !isRecord(value.words)) return false
+  return Object.entries(value.words).every(
+    ([concept, word]) =>
+      (CONCEPTS as readonly string[]).includes(concept) &&
+      isRecord(word) &&
+      Array.isArray(word.forms) &&
+      word.forms.length > 0 &&
+      word.forms.every((form) => typeof form === 'string' && /^[a-z]{1,12}$/.test(form)) &&
+      isInt(word.uses) &&
+      isInt(word.coinedTick),
   )
 }
 

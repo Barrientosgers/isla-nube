@@ -15,6 +15,7 @@ import type { ProphecyKind } from './prophecies.ts'
 import type { Action, RejectReason } from './actions.ts'
 import type { VillagerId } from './cast.ts'
 import type { InventionId } from './inventions.ts'
+import type { Concept } from './language.ts'
 import type { Focus } from './minds.ts'
 import type { PlaceId } from './places.ts'
 import type { Inventory, ResourceKind } from './resources.ts'
@@ -78,6 +79,9 @@ export type LogEvent =
   | { type: 'visitor-collapsed'; cause: CollapseCause }
   | { type: 'visitor-recovered' }
   | { type: 'revealed'; name: string }
+  // The meaning is the answer key: the Translator must never read it.
+  | { type: 'word-coined'; concept: Concept; word: string }
+  | { type: 'word-changed'; concept: Concept; from: string; to: string }
   | { type: 'suspected'; villager: VillagerId; level: 'wondering' | 'suspects'; name: string }
   | { type: 'visitor-said'; to: VillagerId; text: string }
   | { type: 'visitor-answered'; villager: VillagerId; text: string }
