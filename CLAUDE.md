@@ -433,6 +433,9 @@ user has reviewed and approved the changes.
     Published replays are listed in `public/replays/index.json` (none yet).
   - Step 4: gallery cards, links to a replay (`?replay=name`), a camera that follows one
     villager in a replay, and a first-visit introduction.
+  - Step 5: the gallery holds seed 42 (7 days, Local AI), seed 12 and seed 3 (28 days, rules).
+    Measured: 373 KB (57 KB gzipped), 1,058 KB (114 KB) and 1,011 KB (106 KB). The AI run made
+    115 model calls, all used.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the

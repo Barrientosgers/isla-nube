@@ -14,7 +14,7 @@ import { dirname } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { Coprocessor } from '../src/brains/coprocessor.ts'
 import { DEFAULT_OLLAMA, OllamaClient } from '../src/brains/ollama-client.ts'
-import { clockAt, HOURS_PER_DAY } from '../src/engine/index.ts'
+import { CAST, clockAt, HOURS_PER_DAY, type LogEntry } from '../src/engine/index.ts'
 import { parseReplay } from '../src/replay/format.ts'
 import { Recorder } from '../src/replay/recorder.ts'
 import { MAX_FRAME_MS, SimulationController } from '../src/sim/controller.ts'
@@ -25,6 +25,22 @@ const USAGE = 'Usage: npm run record -- [--seed N] [--days N] [--ai] [--out FILE
 function stop(message: string): never {
   console.error(message)
   process.exit(1)
+}
+
+/**
+ * Every sentence the model wrote, for reading before a replay is published.
+ * Everything else in a replay is worded by the code.
+ */
+function transcript(entries: readonly LogEntry[]): string {
+  const lines = entries.flatMap((e) => {
+    const { day, hour } = clockAt(e.tick)
+    const when = `Day ${day}, ${String(hour).padStart(2, '0')}:00`
+    if (e.type === 'said') return `${when}  ${CAST[e.from].name} to ${CAST[e.to].name}: ${e.text}`
+    if (e.type === 'planned') return `${when}  ${CAST[e.villager].name} plans: ${e.why}`
+    if (e.type === 'reflected') return `${when}  ${CAST[e.villager].name}'s diary: ${e.text}`
+    return []
+  })
+  return `${lines.length} lines written by the model\n\n${lines.join('\n')}\n`
 }
 
 function parseArgs(argv: string[]) {
@@ -104,7 +120,11 @@ if (!checked.ok) stop(`The replay failed its own check: ${checked.reason}`)
 
 mkdirSync(dirname(out), { recursive: true })
 writeFileSync(out, text, { flag: 'wx' })
+// Git ignores .log files, so this stays on this computer.
+const readable = out.replace(/(\.json)?$/, '.log')
+writeFileSync(readable, transcript(controller.world.log))
 const kb = (bytes: number) => `${Math.round(bytes / 1024)} KB`
 console.log(`Wrote ${out}`)
+console.log(`Model text to read: ${readable}`)
 console.log(`${recorder.hours} hours, ${kb(Buffer.byteLength(text))}`)
 console.log(`${kb(gzipSync(text).length)} compressed, roughly what a visitor downloads`)
