@@ -1,0 +1,25 @@
+{
+  "replays": [
+    {
+      "file": "own-words.json",
+      "title": "In their own words",
+      "description": "The villagers plan, chat and keep diaries with a local AI model. A drought sets in on day 3 and the first house goes up on day 5.",
+      "days": 7,
+      "minds": "llama3.2:3b"
+    },
+    {
+      "file": "hungry-first-week.json",
+      "title": "The hunger",
+      "description": "Four villagers collapse from hunger on day 8. The island recovers, builds three houses, and Luma reaches the summit.",
+      "days": 28,
+      "minds": "rules"
+    },
+    {
+      "file": "gizmos-year.json",
+      "title": "Gizmo's year",
+      "description": "Glowing stones, three exploding machines and, on day 19, a fishing net. A busy year for trading too.",
+      "days": 28,
+      "minds": "rules"
+    }
+  ]
+}

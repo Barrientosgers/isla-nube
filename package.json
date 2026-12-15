@@ -13,7 +13,9 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "sim": "node scripts/sim.ts"
+    "sim": "node scripts/sim.ts",
+    "record": "node scripts/record.ts",
+    "experiments": "node scripts/experiments.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

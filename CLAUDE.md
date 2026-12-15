@@ -352,6 +352,20 @@ user has reviewed and approved the changes.
   - The newcomer types in English and hears replies in island words.
   - Two villages with separate languages stay for later.
 
+- Replays and viewer (decided at the start of Phase 10):
+  - Replays are recorded from fresh islands with `npm run record` (rules, or `--ai` for the
+    local model). The recorder has no way to act as the owner, and a replay holding any owner
+    action is refused when written and when loaded.
+  - Redacting the owner's played islands is postponed. This replaces "Export public replay
+    redacts" above, for now: nothing the owner has acted on can be published. So public replays
+    show no god mode, faith or newcomer.
+  - A replay is the starting world, then one frame per island hour (what changed, new log lines,
+    new thought bubbles), with the full log. Playback never reruns the engine, so later rule
+    changes do not alter old replays.
+  - Replays are recorded with the island language on; it does not change how the island runs.
+  - Recordings go to `recordings/`, ignored by Git. The owner reads each one before it is
+    committed.
+
 ## Progress
 
 - Phases 0-4: done and merged. Live site deployed on every push to `main`. Phase 4 added the
@@ -395,7 +409,7 @@ user has reviewed and approved the changes.
     116 calls, none failed, 2 spoken lines refused as too late; median 2.7 s (1.5 to 5.6 s),
     replies 2.8 s (1.5 to 5.1 s); swap grew from 7.9 to 11.0 GB. After 4 miracles, 4 villagers
     were wondering and none suspected.
-- Phase 9: built on branch `phase-9-language` (PR #9). Each island has its own words, villagers
+- Phase 9: done and merged (PR #9). Each island has its own words, villagers
   speak them with and without Local AI, a Translator learns them by listening, and a Words tab
   holds the switch and the dictionary. Save format 6.
   - About 50 meanings. A word wears shorter every 25 uses, down to 3 letters.
@@ -407,6 +421,29 @@ user has reviewed and approved the changes.
     27 words; 61 of the 76 lines came from rules, 15 from the model. 96 calls, median 3.1 s
     (up to 5.5 s); 16 diaries arrived too late, 3 spoken lines were too late and 2 calls were
     dropped from a full queue.
+- Phase 10: in progress on branch `phase-10-replays`. Step 1, the replay format and recorder, is
+  in `src/replay/` and `scripts/record.ts`.
+  - Measured (seed 42, rules): 7 island days are 252 KB (26 KB gzipped), 28 days 1,014 KB
+    (104 KB), 112 days 3,940 KB (412 KB).
+  - Measured with Local AI (seed 42, 2 island days, 8 GB M2): 33 model calls, all used; 93 KB
+    (13 KB gzipped).
+  - Step 2: the map and dashboards play a replay (`IslandView`, `ReplayPlayer`).
+  - Step 3: `npm run dev` is the owner build, `npm run build` the public viewer. The build fails
+    if a file outside the list in `scripts/viewer-only.ts`, or an owner action, is in the output.
+    Published replays are listed in `public/replays/index.json` (none yet).
+  - Step 4: gallery cards, links to a replay (`?replay=name`), a camera that follows one
+    villager in a replay, and a first-visit introduction.
+  - Step 5: the gallery holds seed 42 (7 days, Local AI), seed 12 and seed 3 (28 days, rules).
+    Measured: 373 KB (57 KB gzipped), 1,058 KB (114 KB) and 1,011 KB (106 KB). The AI run made
+    115 model calls, all used.
+  - Step 6: `npm run experiments` runs four rules-only experiments over 100 seeds and writes
+    `public/findings.html`. Measured: a forced 5-day summer drought left the average food need
+    unchanged and raised hunger collapses from 29 to 61; lightning every 4 days left 6 of 100
+    islands with all three houses; no villager ever ended a year disliking another.
+  - Step 7: README with an animated demo (`docs/demo.png`, an animated PNG made from Chrome
+    screenshots because no GIF tool is installed), diagram, safety design and findings.
+  - Replay export of the owner's own islands is postponed, so the "Replay export must also..."
+    gaps below only matter if it is built later.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
@@ -475,5 +512,5 @@ src/
   render/    canvas renderer, layout and palette math    (Phase 2)
   ui/        React components                            (Phase 2+)
   storage/   save format, stores, IndexedDB              (Phase 3)
-  replay/    replay export and playback                  (Phase 10)
+  replay/    replay format, recorder and playback        (Phase 10)
 ```

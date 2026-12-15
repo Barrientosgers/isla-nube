@@ -1,16 +1,19 @@
 import { readings } from '../engine/index.ts'
-import type { SimulationController, Snapshot } from '../sim/controller.ts'
+import type { Snapshot } from '../sim/controller.ts'
+import type { IslandView } from '../sim/view.ts'
 import { meaningLabel } from '../sim/words.ts'
 
 /** The island language switch and the Translator's dictionary. */
 export function Words({
-  controller,
+  island,
   snapshot,
+  replay,
 }: {
-  controller: SimulationController
+  island: IslandView
   snapshot: Snapshot
+  replay: boolean
 }) {
-  const words = readings(controller.world.translator)
+  const words = readings(island.world.translator)
   const decoded = words.filter((word) => word.meaning !== null).length
 
   return (
@@ -20,13 +23,13 @@ export function Words({
         <input
           type="checkbox"
           checked={snapshot.language}
-          onChange={(e) => controller.setLanguage(e.target.checked)}
+          onChange={(e) => island.setLanguage(e.target.checked)}
         />
-        Villagers speak their own language
+        {replay ? 'Show their own language' : 'Villagers speak their own language'}
       </label>
       <p className="muted">
         The Translator never sees their dictionary. It guesses each word from what is going on when
-        it is said, so it can be wrong. It only learns while the language is on.
+        it is said, so it can be wrong.{!replay && ' It only learns while the language is on.'}
       </p>
       {words.length === 0 ? (
         <p className="muted">
