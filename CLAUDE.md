@@ -440,6 +440,10 @@ user has reviewed and approved the changes.
     `public/findings.html`. Measured: a forced 5-day summer drought left the average food need
     unchanged and raised hunger collapses from 29 to 61; lightning every 4 days left 6 of 100
     islands with all three houses; no villager ever ended a year disliking another.
+  - Step 7: README with an animated demo (`docs/demo.png`, an animated PNG made from Chrome
+    screenshots because no GIF tool is installed), diagram, safety design and findings.
+  - Replay export of the owner's own islands is postponed, so the "Replay export must also..."
+    gaps below only matter if it is built later.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the
