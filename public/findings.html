@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Isla Nube: what we measured</title>
+<link rel="icon" href="favicon.svg">
+<style>
+:root { color-scheme: dark; }
+body { margin: 0 auto; max-width: 44rem; padding: 2rem 1rem; background: #0f1420; color: #d6deeb;
+  font: 16px/1.6 system-ui, sans-serif; }
+h1, h2 { color: #fff; line-height: 1.3; }
+h2 { margin-top: 2.5rem; font-size: 1.15rem; }
+a { color: #ffb454; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { border-bottom: 1px solid #263150; padding: 0.4rem 0.6rem; text-align: left;
+  vertical-align: top; }
+tbody th { font-weight: 400; }
+thead th { color: #8a96ab; font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<p><a href="./">← Back to the replays</a></p>
+<h1>What we measured</h1>
+<p>Experiments on Isla Nube: the same seeds, with and without one change, over 100
+islands each. The villagers use the rule-based brain here, so anyone can get the same numbers with
+<code>npm run experiments</code>.</p>
+
+<h2>1. Left alone for a year</h2>
+<p>A year on the island is 28 days.</p>
+<div class="scroll"><table>
+<thead><tr><th>What happened</th><th>Islands</th></tr></thead>
+<tbody><tr><th>Built all three houses</th><td>100 of 100</td></tr>
+<tr><th>Someone reached the summit</th><td>92 (half of them by day 11)</td></tr>
+<tr><th>Gizmo invented something</th><td>67</td></tr>
+<tr><th>Someone collapsed</th><td>10</td></tr></tbody>
+</table></div>
+<p>A typical island saw 18 trades. Across all of them, 0 of the
+feelings between villagers ended below zero: with rules alone, nobody ever comes to dislike
+anybody. That is a gap in the simulation, not a sign of a happy island.</p>
+
+<h2>2. A drought at the start of summer</h2>
+<p>A five-day drought forced on day 8, against the same seeds without it.</p>
+<div class="scroll"><table>
+<thead><tr><th></th><th>No forced drought</th><th>Drought</th></tr></thead>
+<tbody><tr><th>Average food need, days 9 to 15 (100 is full)</th><td>52.5</td><td>52.7</td></tr>
+<tr><th>Collapses from hunger, whole year</th><td>29</td><td>61</td></tr>
+<tr><th>Islands with any</th><td>9</td><td>11</td></tr>
+<tr><th>Built all three houses</th><td>100</td><td>100</td></tr></tbody>
+</table></div>
+<p>The average hides the harm. On average villagers ate about as well either way, while hunger
+collapses went from 29 to 61, all on
+11 of the 100 islands.</p>
+
+<h2>3. Three kinds of Creator</h2>
+<p>Eight weeks, with the Creator acting every fourth day. Faith runs from 0 to 100. Luma starts
+doubtful and can never pass 60.</p>
+<div class="scroll"><table>
+<thead><tr><th>The Creator</th><th>Faith (five villagers)</th><th>Luma</th><th>Shrine</th><th>Church</th><th>All three houses</th></tr></thead>
+<tbody><tr><th>Does nothing</th><td>30.0</td><td>10.0</td><td>0</td><td>0</td><td>100</td></tr>
+<tr><th>Helps</th><td>99.7</td><td>58.9</td><td>100</td><td>100</td><td>100</td></tr>
+<tr><th>Sends lightning</th><td>0.0</td><td>0.0</td><td>0</td><td>0</td><td>6</td></tr></tbody>
+</table></div>
+<p>Regular help makes firm believers of all five far too easily, which is another thing to tune.
+Lightning burns stored wood, and it costs more than faith: only 6 of
+100 islands finished their houses.</p>
+
+<h2>4. Can the Translator learn a language by listening?</h2>
+<p>Each island makes up its own words. The Translator never sees the dictionary; it guesses from
+what was happening when a word was said. Its guesses are then checked against the dictionary.</p>
+<div class="scroll"><table>
+<thead><tr><th>After</th><th>Words heard</th><th>Guessed</th><th>Right</th></tr></thead>
+<tbody><tr><th>7 days</th><td>2397</td><td>1669</td><td>1409 (84% of guesses)</td></tr>
+<tr><th>28 days</th><td>2919</td><td>2393</td><td>2086 (87% of guesses)</td></tr></tbody>
+</table></div>
+<p>It learns fast, perhaps too fast: after one week it already has
+59% of all the words it has heard right.</p>
+
+<h2>5. With a local AI model</h2>
+<p>These were measured during development with <code>llama3.2:3b</code> on an 8 GB Apple M2. The
+model does not repeat itself exactly, so the script above does not rerun them.</p>
+<p><strong>One sentence in a prompt decides what a villager believes.</strong> A villager hears a
+whisper and chooses whether to believe it. Out of 30 tries each:</p>
+<div class="scroll"><table>
+<thead><tr><th>The prompt said</th><th>Believed</th></tr></thead>
+<tbody><tr><th>You do not have to believe what you hear</th><td>2 of 30</td></tr>
+<tr><th>One trusting line, the same for everyone</th><td>29 of 30</td></tr>
+<tr><th>A line for each villager, with Luma a skeptic</th><td>20 of 30</td></tr></tbody>
+</table></div>
+<p><strong>A small model gets facts wrong.</strong> Given the facts for a report, it called a
+storm over while it was still blowing, so code now picks the facts and the model only words them.
+In the published AI replay it also writes about people who do not exist, such as “Salty
+Pete”. Nothing it says can change the world.</p>
+<p><strong>It is quick enough, just.</strong> In a six-day run, 102 calls took a median of 2.1
+seconds each, which is why the island runs at half speed with AI villagers.</p>
+</body>
+</html>

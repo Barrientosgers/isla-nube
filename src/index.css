@@ -809,6 +809,10 @@ input {
   padding: 2rem 1rem;
 }
 
+.viewer a {
+  color: var(--accent);
+}
+
 .gallery {
   list-style: none;
   padding: 0;

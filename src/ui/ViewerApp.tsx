@@ -137,7 +137,8 @@ export function ViewerApp({ tools }: { tools?: ViewerTools }) {
       <p>
         <button type="button" onClick={() => setIntro(true)}>
           Who lives here?
-        </button>
+        </button>{' '}
+        <a href={`${import.meta.env.BASE_URL}findings.html`}>What we measured</a>
       </p>
       {notice && (
         <p className="notice" role="status">
