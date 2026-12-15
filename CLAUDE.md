@@ -427,6 +427,10 @@ user has reviewed and approved the changes.
     (104 KB), 112 days 3,940 KB (412 KB).
   - Measured with Local AI (seed 42, 2 island days, 8 GB M2): 33 model calls, all used; 93 KB
     (13 KB gzipped).
+  - Step 2: the map and dashboards play a replay (`IslandView`, `ReplayPlayer`).
+  - Step 3: `npm run dev` is the owner build, `npm run build` the public viewer. The build fails
+    if a file outside the list in `scripts/viewer-only.ts`, or an owner action, is in the output.
+    Published replays are listed in `public/replays/index.json` (none yet).
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the

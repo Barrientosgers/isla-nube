@@ -19,9 +19,9 @@ import {
   type Snapshot,
   type Speed,
   type Thought,
-} from '../sim/controller.ts'
+  type IslandView,
+} from '../sim/view.ts'
 import { describe } from '../sim/happenings.ts'
-import type { IslandView } from '../sim/view.ts'
 import { worldAt, type Frame, type Replay } from './format.ts'
 import { applyPatch } from './patch.ts'
 

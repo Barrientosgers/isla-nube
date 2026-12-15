@@ -14,6 +14,7 @@ import { StatusBar } from './ui/StatusBar.tsx'
 import { startUp, type StartUp } from './ui/start-up.ts'
 import { useAutosave } from './ui/useAutosave.ts'
 import { useSimulation } from './ui/useSimulation.ts'
+import { ViewerApp } from './ui/ViewerApp.tsx'
 import { WelcomeBack } from './ui/WelcomeBack.tsx'
 
 /** Put the seed in the address bar, so the island can be shared. */
@@ -51,7 +52,10 @@ function Island({ started }: { started: StartUp }) {
   const [away, setAway] = useState<CatchUpResult | null>(opened.away)
   const [notice, setNotice] = useState<string | null>(opened.notice)
   const snapshot = useSimulation(controller)
-  const [watching, setWatching] = useState<{ replay: Replay; wasPaused: boolean } | null>(null)
+  // A replay file, or the public site's view, on screen instead of the live island.
+  const [watching, setWatching] = useState<{ replay: Replay | null; wasPaused: boolean } | null>(
+    null,
+  )
   const saves = useAutosave(controller, store, setAway)
 
   useEffect(() => showSeedInUrl(snapshot.seed), [snapshot.seed])
@@ -61,10 +65,9 @@ function Island({ started }: { started: StartUp }) {
     if (away) controller.setPaused(true)
   }, [away, controller])
 
-  // Development only: lets test scripts drive the island (never in the public build).
-  // Set in an effect, not in useState, because StrictMode runs initializers twice.
+  // Lets test scripts drive the island. Set in an effect, not in useState, because StrictMode runs initializers twice.
   useEffect(() => {
-    if (import.meta.env.DEV) (window as unknown as { isla: SimulationController }).isla = controller
+    ;(window as unknown as { isla: SimulationController }).isla = controller
   }, [controller])
 
   /** Save this island, then open the one for `seed` (resuming it if it was played before). */
@@ -84,8 +87,8 @@ function Island({ started }: { started: StartUp }) {
     controller.setPaused(false)
   }, [controller])
 
-  /** The island waits, saved, while a replay is on screen. */
-  const watch = (replay: Replay) => {
+  /** The island waits, saved, while something else is on screen (null: the visitor's view). */
+  const watch = (replay: Replay | null) => {
     const wasPaused = controller.getSnapshot().paused
     controller.setPaused(true)
     void saves.save()
@@ -93,7 +96,7 @@ function Island({ started }: { started: StartUp }) {
     setWatching({ replay, wasPaused })
   }
 
-  const closeReplay = () => {
+  const closeWatching = () => {
     if (!watching) return
     controller.setPaused(watching.wasPaused)
     setWatching(null)
@@ -103,7 +106,19 @@ function Island({ started }: { started: StartUp }) {
   // would reset the owner panels while Local AI stayed attached to the island.
   return (
     <>
-      {watching && <ReplayScreen replay={watching.replay} onClose={closeReplay} />}
+      {watching?.replay && <ReplayScreen replay={watching.replay} onClose={closeWatching} />}
+      {watching && !watching.replay && (
+        <ViewerApp
+          tools={(open, problem) => (
+            <div className="group">
+              <OpenReplay onOpen={open} onProblem={problem} />
+              <button type="button" onClick={closeWatching}>
+                Back to my island
+              </button>
+            </div>
+          )}
+        />
+      )}
       <div className="app" hidden={watching !== null}>
         {!watching && <StatusBar snapshot={snapshot} />}
         <main className="stage">{!watching && <IslandCanvas controller={controller} />}</main>
@@ -119,14 +134,17 @@ function Island({ started }: { started: StartUp }) {
               </button>
             </p>
           )}
-          {import.meta.env.DEV && <Minds controller={controller} speed={snapshot.speed} />}
-          {import.meta.env.DEV && <Owner controller={controller} />}
+          <Minds controller={controller} speed={snapshot.speed} />
+          <Owner controller={controller} />
           {!watching && <Dashboards island={controller} snapshot={snapshot} />}
-          <OpenReplay onOpen={watch} onProblem={setNotice} />
+          <div className="group">
+            <OpenReplay onOpen={watch} onProblem={setNotice} />
+            <button type="button" onClick={() => watch(null)}>
+              View as visitor
+            </button>
+          </div>
           <p className="about">
-            Six AI villagers with no memories, no rules and no shared language. They think with
-            simple rules (RuleBrain); on a local build, they can think with a free local AI model.
-            Everything runs on your computer, for free.
+            This is your own island, on your computer. The public site only plays published replays.
           </p>
         </aside>
         {away && !watching && <WelcomeBack away={away} onClose={closeAway} />}
