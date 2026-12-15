@@ -14,6 +14,7 @@ const ALLOWED = new Set([
   'src/index.css',
   'src/ui/ViewerApp.tsx',
   'src/ui/ReplayScreen.tsx',
+  'src/ui/Intro.tsx',
   'src/ui/Dashboards.tsx',
   'src/ui/IslandCanvas.tsx',
   'src/ui/StatusBar.tsx',

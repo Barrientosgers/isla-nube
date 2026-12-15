@@ -74,6 +74,9 @@ export function drawBubbles(
   for (const v of villagers) {
     const text = thoughtOf(v.id)
     if (!text) continue
+    // With the camera close up, someone off screen says nothing rather than at the edge.
+    const { x, y } = v.screen
+    if (x < 0 || y < 0 || x > f.vp.width || y > f.vp.height) continue
     const lines = wrap(f, text, size * 11)
     const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + pad * 2
     const h = lines.length * size * 1.25 + pad * 1.4

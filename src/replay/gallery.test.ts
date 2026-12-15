@@ -9,7 +9,13 @@ const published = import.meta.glob('../../public/replays/*.json', {
 }) as Record<string, unknown>
 const file = (name: string): unknown => published[`../../public/replays/${name}`]
 
-const entry = { file: 'first-week.json', title: 'First week', description: 'Seven days.' }
+const entry = {
+  file: 'first-week.json',
+  title: 'First week',
+  description: 'Seven days.',
+  days: 7,
+  minds: 'rules',
+}
 
 describe('gallery', () => {
   it('keeps only whole entries with a plain file name', () => {

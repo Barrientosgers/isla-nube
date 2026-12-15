@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MouseEvent } from 'react'
+import { cameraView, moveCamera, WHOLE_ISLAND } from '../render/camera.ts'
 import { fitMap, lerpPoint, positionOf, toMap, villagerAt, type Point } from '../render/layout.ts'
 import { VILLAGER_IDS, type VillagerId } from '../engine/index.ts'
 import { render } from '../render/renderer.ts'
@@ -6,6 +7,8 @@ import type { IslandView } from '../sim/view.ts'
 
 interface Props {
   controller: IslandView
+  /** Keep the camera on the selected villager. */
+  follow?: boolean
 }
 
 /**
@@ -13,8 +16,14 @@ interface Props {
  * real time that passed, then redraws. Sized to its container and sharp on
  * high-density screens (devicePixelRatio).
  */
-export function IslandCanvas({ controller }: Props) {
+export function IslandCanvas({ controller, follow = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const camera = useRef(WHOLE_ISLAND)
+  // Read by the drawing loop, which should not restart when the choice changes.
+  const following = useRef(follow)
+  useEffect(() => {
+    following.current = follow
+  }, [follow])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -39,15 +48,26 @@ export function IslandCanvas({ controller }: Props) {
     let frame = 0
     let last = performance.now()
     const loop = (now: number) => {
-      controller.advance(now - last)
+      const dt = now - last
+      controller.advance(dt)
       last = now
-      render(ctx, fitMap(size.width, size.height), {
+      const { selected } = controller.getSnapshot()
+      const target =
+        following.current && selected
+          ? lerpPoint(
+              controller.previous[selected],
+              positionOf(controller.world, selected),
+              controller.progress,
+            )
+          : null
+      camera.current = moveCamera(camera.current, target, dt, motionQuery.matches)
+      render(ctx, cameraView(fitMap(size.width, size.height), camera.current), {
         world: controller.world,
         previous: controller.previous,
         previousVisitor: controller.previousVisitor,
         progress: controller.progress,
         thoughtOf: (id) => controller.visibleThought(id),
-        selected: controller.getSnapshot().selected,
+        selected,
         timeMs: controller.elapsedMs,
         reducedMotion: motionQuery.matches,
       })
@@ -64,7 +84,7 @@ export function IslandCanvas({ controller }: Props) {
   /** Click a villager to open their inspector; click empty ground to close it. */
   const pick = (event: MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
-    const vp = fitMap(rect.width, rect.height)
+    const vp = cameraView(fitMap(rect.width, rect.height), camera.current)
     const click = toMap({ x: event.clientX - rect.left, y: event.clientY - rect.top }, vp)
     const positions = {} as Record<VillagerId, Point>
     for (const id of VILLAGER_IDS)

@@ -10,6 +10,10 @@ export interface GalleryEntry {
   file: string
   title: string
   description: string
+  /** How many island days it covers. */
+  days: number
+  /** 'rules', or the local model's name. */
+  minds: string
 }
 
 /** Plain names only, so an entry can never point outside the replays folder. */
@@ -23,7 +27,9 @@ export function parseGallery(input: unknown): GalleryEntry[] {
       typeof e?.file === 'string' &&
       FILE_NAME.test(e.file) &&
       typeof e.title === 'string' &&
-      typeof e.description === 'string',
+      typeof e.description === 'string' &&
+      Number.isInteger(e.days) &&
+      typeof e.minds === 'string',
   )
 }
 

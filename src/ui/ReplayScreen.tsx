@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { clockAt, formatClock } from '../engine/index.ts'
+import { CAST, clockAt, formatClock, VILLAGER_IDS, type VillagerId } from '../engine/index.ts'
 import type { Replay } from '../replay/format.ts'
 import { ReplayPlayer } from '../replay/player.ts'
 import { SPEEDS } from '../sim/view.ts'
@@ -12,8 +12,15 @@ import { useSimulation } from './useSimulation.ts'
 export function ReplayScreen({ replay, onClose }: { replay: Replay; onClose: () => void }) {
   const [player] = useState(() => new ReplayPlayer(replay))
   const snapshot = useSimulation(player)
+  const [following, setFollowing] = useState(false)
   const hour = snapshot.tick - replay.start.tick
   const { info } = replay
+
+  /** Follow a villager, or (with '') go back to the whole island. */
+  const point = (id: VillagerId | '') => {
+    setFollowing(id !== '')
+    if (id !== '') player.select(id)
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -36,7 +43,7 @@ export function ReplayScreen({ replay, onClose }: { replay: Replay; onClose: () 
     <div className="app">
       <StatusBar snapshot={snapshot} />
       <main className="stage">
-        <IslandCanvas controller={player} />
+        <IslandCanvas controller={player} follow={following} />
       </main>
       <nav className="controls" aria-label="Replay controls">
         <label className="timeline">
@@ -80,6 +87,20 @@ export function ReplayScreen({ replay, onClose }: { replay: Replay; onClose: () 
             </button>
           ))}
         </div>
+        <label className="group">
+          Camera
+          <select
+            value={following ? (snapshot.selected ?? '') : ''}
+            onChange={(e) => point(e.target.value as VillagerId | '')}
+          >
+            <option value="">Whole island</option>
+            {VILLAGER_IDS.map((id) => (
+              <option key={id} value={id}>
+                Follow {CAST[id].name}
+              </option>
+            ))}
+          </select>
+        </label>
         <button type="button" onClick={onClose}>
           Close replay
         </button>

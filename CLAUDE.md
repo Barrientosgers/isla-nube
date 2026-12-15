@@ -431,6 +431,8 @@ user has reviewed and approved the changes.
   - Step 3: `npm run dev` is the owner build, `npm run build` the public viewer. The build fails
     if a file outside the list in `scripts/viewer-only.ts`, or an owner action, is in the output.
     Published replays are listed in `public/replays/index.json` (none yet).
+  - Step 4: gallery cards, links to a replay (`?replay=name`), a camera that follows one
+    villager in a replay, and a first-visit introduction.
 - Known gaps:
   - With RuleBrain, relationships only rise. A believed whisper is the only thing that lowers
     liking (10 points), and in the measured run Tavi's liking for Bruno was not negative at the

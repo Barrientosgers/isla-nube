@@ -809,17 +809,28 @@ input {
   padding: 2rem 1rem;
 }
 
-.viewer ul {
+.gallery {
   list-style: none;
   padding: 0;
+  display: grid;
+  gap: 1rem;
 }
 
-.viewer li {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25rem;
-  margin-bottom: 1rem;
+.gallery li {
+  padding: 1rem 1.25rem;
+  border: 1px solid #263150;
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.gallery h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--text-strong);
+}
+
+.gallery p {
+  margin: 0.4rem 0;
 }
 
 .timeline {
