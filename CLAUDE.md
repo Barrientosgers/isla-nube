@@ -421,8 +421,8 @@ user has reviewed and approved the changes.
     27 words; 61 of the 76 lines came from rules, 15 from the model. 96 calls, median 3.1 s
     (up to 5.5 s); 16 diaries arrived too late, 3 spoken lines were too late and 2 calls were
     dropped from a full queue.
-- Phase 10: in progress on branch `phase-10-replays`. Step 1, the replay format and recorder, is
-  in `src/replay/` and `scripts/record.ts`.
+- Phase 10: done and merged (PR #10). All ten planned phases are finished. Step 1, the replay
+  format and recorder, is in `src/replay/` and `scripts/record.ts`.
   - Measured (seed 42, rules): 7 island days are 252 KB (26 KB gzipped), 28 days 1,014 KB
     (104 KB), 112 days 3,940 KB (412 KB).
   - Measured with Local AI (seed 42, 2 island days, 8 GB M2): 33 model calls, all used; 93 KB
